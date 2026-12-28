@@ -335,3 +335,11 @@ body.inmenu:not(:has(#menu[data-s="home"])) #stage::after{
 #board .stam::after{content:"";display:block;height:100%;width:var(--s,100%);background:#d9f24a;transition:width .18s linear,background-color .25s ease}
 #board .stam.mid::after{background:#f4b93a}
 #board .stam.low::after{background:#ff5a3c}
+
+/* ---- Broadcast Graphics Polish ---- */
+#stage::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 48%, transparent 56%, rgba(4,10,18,0.28) 100%);
+  transition:opacity .35s ease;
+}
+body.inmenu #stage::after{opacity:1}

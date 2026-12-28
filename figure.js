@@ -90,8 +90,12 @@ float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
 // Folds run down the cloth and gather at the waist and under the arms.
 gFold = tee > 0.5 ? vec2(1.0, 0.0) : sho > 0.5 ? vec2(0.0, 1.0) : vec2(0.0); float fold = foldAt(u);
 if (gCloth > 0.9) diffuseColor.rgb *= 0.88 + 0.16 * smoothstep(0.2, 0.75, fold);
-if (gSkin > 0.5) diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.0, 1.0, 0.98));`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = gSkin > 0.5 ? 0.5 + 0.18 * texture2D(nz, vMapUv * 9.0).r : gCloth > 0.5 ? 0.92 : hair > 0.5 ? 0.62 : 0.5;`)
+if (gSkin > 0.5) {
+  diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.0, 0.99, 0.97));
+  float faceUV = step(0.304, vMapUv.x) * step(vMapUv.x, 0.64) * step(0.66, vMapUv.y) * step(vMapUv.y, 0.86);
+  diffuseColor.rgb *= mix(1.0, 1.06, faceUV);
+}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = gSkin > 0.5 ? 0.40 + 0.14 * texture2D(nz, vMapUv * 14.0).r : gCloth > 0.5 ? 0.90 : hair > 0.5 ? 0.48 : 0.46;`)
       .replace('#include <normal_fragment_maps>', `if (gCloth > 0.9 || gSkin > 0.5) { // surface relief, from height differences one pixel apart
 vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv); float h0, h1, h2; if (gCloth > 0.9) { h0 = fold; h1 = foldAt(vMapUv + ux); h2 = foldAt(vMapUv + uy); h1 = (h1 - h0) * 0.09; h2 = (h2 - h0) * 0.09; } else { vec3 L = vec3(0.3, 0.6, 0.1); h0 = dot(texture2D(map, vMapUv).rgb, L); h1 = (dot(texture2D(map, vMapUv + ux).rgb, L) - h0) * 0.05; h2 = (dot(texture2D(map, vMapUv + uy).rgb, L) - h0) * 0.05; }
 vec3 px = dFdx(-vViewPosition) * 9.6, py = dFdy(-vViewPosition) * 9.6; vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection, near = smoothstep(0.012, 0.002, max(length(ux), length(uy)));

@@ -37,7 +37,7 @@ function parse(b) {
 
 // ---- scene
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), alpha: true, antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.08; renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.12; renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 2, 0.3, 320), V3 = THREE.Vector3;
 let arena = null; const dust = new Dust(scene);
 const felt = (() => {
@@ -98,7 +98,9 @@ function drawSpot() {
 const mcam = new THREE.PerspectiveCamera(16, 1, 1, 60); mcam.position.set(0, 0, 20); mcam.layers.set(1);
 // Dedicated studio key & rim lighting for crisp 3D menu players (layer 1 only)
 { const mk = new THREE.DirectionalLight(0xfffaf0, 1.35); mk.position.set(4, 6, 12); mk.layers.set(1); scene.add(mk);
-  const mr = new THREE.DirectionalLight(0x8ec8ff, 0.85); mr.position.set(-7, 5, -6); mr.layers.set(1); scene.add(mr); }
+  const mr = new THREE.DirectionalLight(0x8ec8ff, 0.85); mr.position.set(-7, 5, -6); mr.layers.set(1); scene.add(mr);
+  const gRim = new THREE.DirectionalLight(0xaad0ff, 0.45); gRim.position.set(-8, 9, -14); scene.add(gRim);
+  const gFill = new THREE.HemisphereLight(0xeef4ff, 0x3b444e, 0.32); scene.add(gFill); }
 // Dynamic height-scaled ball contact shadow (crucial for depth perception on photo courts)
 const ballShadow = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -190,7 +192,7 @@ const last = n => n.split(' ').slice(-1)[0], PAN = 8, SURF = { clay: 0, grass: 1
 function figures(menu = $('menu').hidden === false, kits = null) { figs.forEach(f => f.free(scene)); figs = [cfg.me, cfg.op].map((id, i) => makeFigure(D.players.find(p => p.id === id), cfg.ct, menu ? 1 : 0, kits ? kits[i] : undefined)); }
 function newMatch(score, seedOverride, kits = null) {
   setSeed(seedOverride ?? ((Math.random() * 1e9) | 0)); const c = D.courts.find(q => q.id === cfg.ct);
-  M = new Match({ court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98 }[c.id], players: [cfg.me, cfg.op].map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, assist: cfg.as === 'auto', auto: demo, p2Human: net.active, score, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
+  M = new Match({ court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98 }[c.id], players: [cfg.me, cfg.op].map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, tbMode: cfg.ln === 'tb' ? 'tiebreak' : 'standard', assist: cfg.as === 'auto', auto: demo, p2Human: net.active, score, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
   M.handAt = i => { figs[i].handWorld(v3); const fl = flip(); return { x: v3.x * fl, y: v3.y, z: v3.z * fl }; };
   $('menu').hidden = true; figures(false, kits); figs.forEach((f, i) => { f.onStep = (x, z, sp) => stepped(i, x, z, sp); }); setCourt(c); arena.wipe(); stageFor(false); $('hud').hidden = false; running = true; tape.n = 0; hitAt.length = 0; lp = null; $('photo').decode?.().then(ready, () => {}); close = null; $('hawk').hidden = $('rep').hidden = true; board(); view.snap = true;
   intro = score || demo || cfg.pr || net.active ? 0 : INTRO; $('card').hidden = !intro; if (intro) { $('card').querySelector('b').textContent = `${last(M.p[0].info.name)} v ${last(M.p[1].info.name)}`; $('card').querySelector('span').textContent = arena.photo ? c.name : `${c.name}, ${TIMES[tod(c)].name.toLowerCase()}`; } $('hud').classList.toggle('show', !intro);
@@ -541,7 +543,7 @@ function outfit() {
   $('kits').replaceChildren(...KITS.map(([n, a, b]) => { const e = el('button', 'kit'); e.style.setProperty('--c', a); e.style.setProperty('--d', b); e.setAttribute('aria-label', n); e.title = n; e.setAttribute('aria-pressed', kit.tee === a && kit.shorts === b); e.onclick = () => wear({ tee: a, shorts: b }); return e; }));
   $('orig').disabled = !kit.tee && !kit.shorts;
 }
-const VIEWS = [['photo', 'Photo court'], ['3d', '3D stadium']], CAMS = [['tv', 'Broadcast'], ['close', 'Behind player']], LN = [['quick', 'First to 2'], ['short', 'First to 4'], ['set', 'One set'], ['long', 'Best of 3']];
+const VIEWS = [['photo', 'Photo court'], ['3d', '3D stadium']], CAMS = [['tv', 'Broadcast'], ['close', 'Behind player']], LN = [['tb', 'Tiebreak'], ['quick', 'First to 2'], ['short', 'First to 4'], ['set', 'One set'], ['long', 'Best of 3']];
 function setup() {
   const ids = D.players.map(p => p.id), pick = (k, l, d) => { if (!l.includes(cfg[k])) cfg[k] = d; };
   if (cfg.ln === 'practice') cfg.ln = 'quick';

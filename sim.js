@@ -171,7 +171,7 @@ const FOLLOW = 0.85; // seconds of follow-through shown after a stroke
 export class Match {
   constructor(o) {
     this.court = o.court; const W = o.wind || 0, wa = rnd() * 6.283; Object.assign(air, { rho: o.rho || 1, wx: Math.cos(wa) * W, wz: Math.sin(wa) * W }); this.foot = FOOTING[o.court.surface] || FOOTING.hard; this.p = [new Player(o.players[0], 1, o.clips, o.auto ? LEVELS[o.auto] : null), new Player(o.players[1], -1, o.clips, o.p2Human ? null : LEVELS[o.level || 'medium'])];
-    this.assist = o.assist !== false; this.practice = !!o.practice; this.best = o.best || 0; this.games = o.games || 3; this.sets = o.sets || 1;
+    this.assist = o.assist !== false; this.practice = !!o.practice; this.best = o.best || 0; this.games = o.games || 3; this.sets = o.sets || 1; this.tbMode = o.tbMode || 'standard';
     this.t = 0; this.events = []; this.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
     this.score = { pts: [0, 0], games: [0, 0], sets: [0, 0], done: [], server: rnd() < 0.5 ? 0 : 1, tb: false };
     if (o.score) this.score = o.score;
@@ -197,6 +197,7 @@ export class Match {
     Object.assign(b, at); const s = solveShot(b, (rnd() - 0.5) * 3.6, 7.6 + rnd() * 1.4, 22, 1800 * RPM, 0, 0.7); launch(b, s); this.phase = 'rally'; this.phaseT = 0; this.afterHit(1, 'stroke', s.sp, 1);
   }
   setupPoint() {
+    if (this.tbMode === 'tiebreak' && !this.score.tb && this.score.games[0] === 0 && this.score.games[1] === 0 && this.score.done.length === 0) this.score.tb = true;
     if (this.practice) return this.setupFeed();
     const i = this.server, S = this.p[i], C = this.p[1 - i];
     S.reset(); C.reset();
@@ -354,7 +355,7 @@ export class Match {
     const server = this.server; s.pts[w]++; const need = s.tb ? 7 : 4, o = 1 - w; let game = false, set = false;
     if (s.pts[w] >= need && s.pts[w] - s.pts[o] >= 2) {
       game = true; s.games[w]++; const wasTb = s.tb; s.pts = [0, 0]; s.tb = false; s.server = 1 - s.server;
-      if (wasTb || (s.games[w] >= this.games && s.games[w] - s.games[o] >= 2)) { set = true; s.sets[w]++; s.done.push(s.games); s.games = [0, 0]; this.deadFor = 4; if (s.sets[w] >= this.sets) { this.over = true; } }
+      if (this.tbMode === 'tiebreak' && wasTb) { set = true; s.sets[w]++; s.done.push([s.sets[0] ? 1 : 0, s.sets[1] ? 1 : 0]); s.games = [0, 0]; this.deadFor = 4; this.over = true; } else if (wasTb || (s.games[w] >= this.games && s.games[w] - s.games[o] >= 2)) { set = true; s.sets[w]++; s.done.push(s.games); s.games = [0, 0]; this.deadFor = 4; if (s.sets[w] >= this.sets) { this.over = true; } }
       else if (s.games[0] === this.games && s.games[1] === this.games) s.tb = true;
     } else if (!s.tb && s.pts[0] >= 4 && s.pts[0] === s.pts[1]) s.pts = [3, 3];
     this.p[w].act = 'cheer'; this.p[w].cheer = game || why === 'winner' || why === 'ace';
