@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket Tennis Online</title>
+<meta name="claude:search" content="Pocket Tennis Online, a 3D tennis match game for a phone or laptop, with photo courts or four modelled 3D stadiums, slow-motion replays and close-call line reviews. A person loads their own data file once, picks a player, an opponent, a court and a level, then plays with a touch joystick and two stroke buttons, or with keys. It looks like a TV broadcast of a tennis match. Also known as a tennis simulator or arcade tennis game.">
+<link rel="artifact-thumbnail" href="thumb.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div id="stage" aria-hidden="true"><img id="blur" alt=""><img id="photo" alt=""><canvas id="gl"></canvas><div id="hero-bg"></div></div>
+
+<main id="load">
+  <div class="load-hero" aria-hidden="true"></div>
+  <section class="load-card">
+    <div class="load-brand">
+      <img class="logo" src="icon.svg" alt="" width="48" height="48">
+      <div>
+        <h1>Pocket Tennis <i>Online</i></h1>
+        <p class="load-sub">1v1 Web Multiplayer &bull; 6 Courts</p>
+      </div>
+    </div>
+    <p id="loadtext">Load your tennis data file to start. You only need to do this once on each device. The file stays in this browser and isn't sent anywhere.</p>
+    <div class="load-actions">
+      <label class="btn big load-btn" for="file" id="filebtn">Choose data file</label>
+      <input type="file" id="file" class="vh">
+    </div>
+    <p id="loaderr" role="alert"></p>
+  </section>
+</main>
+
+<main id="menu" hidden data-s="home">
+  <header>
+    <button type="button" id="home"><img src="icon.svg" alt="" width="40" height="40"><h1>Pocket Tennis <i>Online</i></h1></button>
+    <nav id="tabs"><button type="button" data-go="players">Players</button><button type="button" data-go="outfit">Outfit</button><button type="button" data-go="court">Court</button><button type="button" data-go="settings">Settings</button></nav>
+    <button type="button" id="go" class="btn big">Play</button>
+  </header>
+  <section class="pg" data-p="home">
+    <div class="acts2">
+      <div class="hero-title" aria-hidden="true">POCKET TENNIS <i>ONLINE</i></div>
+      <div class="cta-grid">
+        <button type="button" class="cta play-cta" id="play"><b>PLAY NOW</b><span id="sum"></span></button>
+        <div class="room-card">
+          <button type="button" class="room-create" id="create-room">CREATE ROOM</button>
+          <div class="room-join-row">
+            <input type="text" id="room-inp" class="room-home-inp" placeholder="4-LETTER CODE" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Enter 4-letter room code">
+            <button type="button" class="room-join" id="join-room">JOIN ROOM</button>
+          </div>
+        </div>
+      </div>
+      <div class="sub-acts">
+        <button type="button" class="cta prac-cta" id="prac"><b>PRACTICE RALLY</b></button>
+        <button type="button" class="btn resume-cta" id="resume" hidden>Continue</button>
+      </div>
+      <div class="qcourts" id="qcourts" aria-label="Quick court select"></div>
+    </div>
+  </section>
+  <section class="pg" data-p="players" hidden>
+    <div class="pl"><div class="panel"><small>You</small><h2 data-name="0"></h2><div id="st0"></div></div><div class="pick"><button type="button" class="arr" data-w="0" data-step="-1" aria-label="Previous player for you">&#8249;</button><div class="fig" data-f="0"></div><button type="button" class="arr" data-w="0" data-step="1" aria-label="Next player for you">&#8250;</button></div></div>
+    <div class="pl flip"><div class="panel"><small>Opponent</small><h2 data-name="1"></h2><div id="st1"></div></div><div class="pick"><button type="button" class="arr" data-w="1" data-step="-1" aria-label="Previous opponent">&#8249;</button><div class="fig" data-f="1"></div><button type="button" class="arr" data-w="1" data-step="1" aria-label="Next opponent">&#8250;</button></div></div>
+  </section>
+  <section class="pg" data-p="outfit" hidden>
+    <div class="fig" id="ofig" data-f="0"></div>
+    <div class="panel"><div class="top"><h2 id="oname"></h2><div class="seg" id="whom"></div></div><div id="rule" hidden><p><b>All white at Wimbledon</b>Your own colours come back on the other courts.</p><button type="button" class="btn" data-go="court">Change court</button></div><div class="seg" id="part"></div><div class="dyes" id="dyes"></div><h3>Ready-made kits</h3><div class="kits" id="kits"></div><button type="button" class="btn quiet" id="orig">Back to original outfit</button></div>
+  </section>
+  <section class="pg" data-p="court" hidden><div id="ct"></div><div class="light"><div class="chips" id="vw" role="group" aria-label="Court view"></div><div id="tdrow"><h2>Light</h2><div class="chips" id="td"></div></div></div></section>
+  <section class="pg" data-p="settings" hidden>
+    <div class="panel"><div class="row"><h2>Level</h2><div class="chips" id="lv"></div></div><div class="row"><h2>Match</h2><div class="chips" id="ln"></div></div><div class="row"><h2>Speed</h2><div class="chips" id="sp"></div></div><div class="row"><h2>Footwork</h2><div class="chips" id="as"></div></div><div class="row" id="cvrow"><h2>Camera</h2><div class="chips" id="cv"></div></div><div class="row"><h2>Replays</h2><div class="chips" id="rp"></div></div><div class="row"><h2>Graphics</h2><div class="chips" id="gq"></div></div><button type="button" class="btn quiet" id="reload">Replace data file</button></div>
+  </section>
+</main>
+
+<div id="hud" hidden>
+  <table id="board"><tbody><tr><th></th></tr><tr><th></th></tr></tbody></table>
+  <div id="card" hidden><b></b><span></span></div>
+  <div id="rep" hidden><span>Replay</span><button type="button" id="full">Full point</button><button type="button" id="ang">Angle</button></div>
+  <div id="hawk" hidden><canvas width="300" height="170"></canvas><p></p></div>
+  <div id="call" role="status"></div>
+  <div id="speed"></div>
+  <button id="pause" aria-label="Pause">II</button>
+  <div id="zone"><div id="stick"><i></i></div></div>
+  <div id="pad">
+    <button data-s="lob" class="k k3">Lob<kbd>W</kbd></button><button data-s="power" class="k k4">Flat<kbd>D</kbd></button><button data-s="slice" class="k k1">Slice<kbd>A</kbd></button><button data-s="topspin" class="k k2">Topspin<kbd>S</kbd></button>
+  </div>
+</div>
+
+<div id="wipe" aria-hidden="true"></div>
+<dialog id="dlg"><h2 id="dt"></h2><div id="db"></div><div class="acts"><button class="btn big" id="d1"></button><button class="btn" id="d2"></button></div></dialog>
+<script type="module" src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,190 @@
+# Pocket Tennis 2: how it was made and how to change it
+
+Written 26 December 2026. Pocket Tennis 2 is a copy of Pocket Tennis (version 1) with its own page and files.
+
+- Pocket Tennis 2: https://claude.ai/artifact/2qv6TrGnZCUrHkbF5rWZaZ
+- Pocket Tennis (version 1): https://claude.ai/artifact/SQaN4nLNiYXQWbx8MWMFKh
+
+## What Jeffrey asked for, and what was done
+
+| Request | Result |
+| --- | --- |
+| Play on iPhone, keep each player's own movement and accurate physics | Rebuilt as a web game, using the motion clips and pictures from Jeffrey's own copy of the PC game |
+| Six men: Federer, Nadal, Djokovic, Alcaraz, Sinner, Wawrinka. Grand Slam courts only | Done |
+| Joystick on the left, few buttons on the right. "power = how long top spin is pressed". Drop shot and lob = slice with the stick down | Two buttons: Topspin and Slice. Slice with stick down is a lob when the opponent is near the net, otherwise a drop shot |
+| Laptop: "Wasd for shots (lob/slice/topspin/power)" | W lob, A slice, S topspin, D flat (was power), arrows move and aim, P pause |
+| Remove the hint box | On-screen text kept minimal |
+| Wimbledon all white | Outfit colours are locked there |
+| Defaults | Pro, One set, Real time, Runs to the ball |
+| Legend is too hard, add a level | Elite sits between Pro and Legend (Champion in version 1) |
+| Buttons too big and distracting | Smaller and see-through |
+| "copy the current version ... enhance everything" | Version 2: new animation, 3D stadiums, lighting, replays, line review, spin-dependent drag, wind, clay slides, light fatigue |
+| "put back the 2D courts" or a switch | Photo courts are the default. Photo court / 3D stadium switch on the Court page and in Pause |
+| Accurate rackets, black Wilson for Federer | Each racket is painted from that player's own picture |
+| Federer's headband too thick | Slimmed for Federer and Nadal |
+| Replays: "Want more" | Every point / Highlights / Off in Settings |
+| Strings too black and too thick | Thinner, 16 by 19, and they fade to grey at a distance |
+| Alcaraz: hook on soft forehands, across the body on hard ones, with no flash | Since the Topspin and Flat split: hook on Topspin, across the body on Flat |
+| Can't volley when rushing the net | See "Net play" |
+| Half volley, "a skill that Federer often uses" | Added to version 2. See "Half volley" |
+| Highlights like real TV: TV, behind-player or opponent-side view, winner plus 1-2 shots before | See "Highlights" |
+| "I chose 2D courts, but the replay went to 3D court" | Replays now stay on the photo. See "Highlights" |
+| More 2D courts: Laver Cup, Indian Wells | Added. See "Courts" |
+| "player dont stand still when waiting for the ball ... small split steps" | Added. See "Footwork while waiting" |
+| "federer's slice flew lower and considerably quicker" | Own slice for Federer. See "Federer's slice" |
+| "I can't do lobs", and "allow change of shots, only take the final choice as final" | Double tap Slice for a lob; the last button wins. See "Choosing the shot" |
+| "Please split Topspin and Flat": topspin stays topspin, Flat fast and risky, computer by the same rules, Alcaraz across the body on Flat | Third touch button, Flat. See "Topspin and Flat" |
+| "Indian well court have 2 black side on the screen, maybe can zoom in?" | Photo courts now fill wide screens. See "Photo courts on wide screens" |
+| "Sinner always hit some loopy ball (like lob) ... but I'm on baseland" | Fixed. See "Computer on the run" |
+| "Laver cup replay the court seems off" | Fixed. See "Highlights", last line |
+
+## Files
+
+Everything is in the project's files under `pocket-tennis-2/`.
+
+- `source/index.html`, `style.css`: page, menus and buttons
+- `source/sim.js`: rules, ball flight, footwork, computer players, difficulty
+- `source/figure.js`: bodies, animation, rackets, headbands
+- `source/game.js`: drawing, cameras, controls, replays, settings
+- `source/arena.js`: 3D stadiums and photo courts
+- `source/sound.js`: sounds
+- `tools/`: test scripts
+- `tennis-data.bin`: motion clips, player pictures and settings from Jeffrey's copy of the game. Loaded once on each device and never put on the page, because of the game's licence. For the same reason the game's program was not taken apart.
+
+There is no build step. Edit the files in `source/` and update the page with the changed ones.
+
+## Settings worth knowing
+
+- `sim.js`, `LEVELS`: each level's speed, reaction, aim and errors
+- `sim.js`, `ACCEL`: running acceleration (9.5 m/s2)
+- `sim.js`, `FOLLOW`: length of the follow-through (0.85 s)
+- `sim.js`, `finish()`: Alcaraz's two forehands
+- `figure.js`, `BAND`: headband heights
+- `figure.js`, `strings()`: string count and thickness
+- `game.js`, the `cfg.rp` line: which points get a replay
+
+## Net play (26 December 2026)
+
+Volleys used to be allowed only when the ball was within 8.5 m of the net. A player who let go of the stick ran back to the baseline, and the game ignored running speed when it planned a volley, so reachable balls were missed. Now, for the person playing:
+
+- a volley is possible from anywhere inside the baseline when coming forward or already at the net
+- letting go of the stick inside about 9.5 m keeps the player at the net
+- a stroke button held before the opponent hits still counts
+- volleys get a lunge and slightly longer reach
+
+Version 1 has the same net play changes.
+
+## Half volley (26 December 2026, version 2 only)
+
+Chosen automatically when the ball lands at a player's feet while coming forward, or when there is no time to wait for a normal bounce. The computer players can use it too. The ball is met within 0.13 s of its bounce with a short, slow block and bent knees.
+
+- Topspin: about 85 km/h, using the other player's pace
+- Slice: about 65 to 70 km/h
+- Slice with the stick down: about 50 km/h, a drop shot, or a lob when the opponent is near the net
+- Skill comes from each player's volley ratings (70%) and drop shot rating (30%)
+
+In `sim.js`: `HALF` (time after the bounce), `BLOCK` (swing speed), `touch()` (skill). `tools/hshot.mjs` draws one, frame by frame.
+
+## Highlights (26 December 2026, version 2 only)
+
+A replay follows the player who won the point: that player's last shot, plus up to two shots before it. It lasts about 9 seconds and slows down at the winning shot. A tap skips it. Each replay uses one of three angles, in shuffled order: the TV camera, behind the point winner, or behind the opponent.
+
+On photo courts all three angles use the photo. For the two low ones it is thrown back from where it was taken onto the ground, the walls and upright cut-outs of whatever stands on the court (`photoStage()` and `PLAN` in `arena.js`). From the far end the same photo is turned round. A new photo court needs its own `PLAN` entry, measured on a 960 x 540 copy of the picture.
+
+In `game.js`: `ANGLES`, `startReplay()` (which shots), `playReplay()` (speed and cameras), `walk()` (into and out of the photo). `tools/tvrep.mjs` makes a filmstrip of one angle. `tools/repswitch.mjs` leaves a replay in every way and checks that the match view comes back.
+
+- The replay court must be built from the picture's own size (naturalWidth), not the size it is shown at. Using the shown size cropped the photo to its top left corner, on any photo court, depending on loading order. `tools/walkshot.mjs` forces that order.
+
+## Footwork while waiting (26 December 2026, version 2 only)
+All in `figure.js`, `show()`. It only changes how players look: running speed, reach and difficulty are untouched.
+- Split step: knees load 0.30 s before the opponent's contact, feet leave the ground at 0.13 s before, land wide at 0.12 s after, then push off. Smaller when already running.
+- Waiting: small alternating steps, about 4 a second, quicker once the ball is on its way. `light` is how much, `quick` how fast.
+- Still only when set and loading the stroke (last 0.4 s or so before contact).
+- In a rally the waiting pose is tall (`tall`); the deep crouch is kept for returning serve.
+- Checks: `tools/wait.mjs` (time spent standing still, filmstrip) and `tools/trace.mjs` (hip and foot heights).
+
+## Federer's slice (26 December 2026, version 2 only)
+`OWN` in `sim.js` holds a player's own version of a stroke; only Federer's slice is in it. Before: 80 km/h, 1.89 m at the net, bounce 0.79 m. First change: 98 km/h, which Jeffrey asked to check ("Is it too quick?"). Then 81 to 96 km/h, but a tap floated at 1.80 m and Jeffrey wrote "Just make it lower and close to the net. Slice can go quicker only when slice button is pressed long". Now, on a hard court: tap 85 km/h (1.26 m at the net, bounce 0.56 m), normal hold 92 km/h (1.13 m), full hold 95 km/h (1.12 m). A tap also lands shorter, which is what keeps it low; `deep` is the length a hold adds. `hard` is the speed a full hold adds. No published speed for Federer's slice was found; the nearest are his average backhand, 97 km/h (gantnews.com, 2016), and about 80 km/h for a classic pro slice (John Yandell, quoted at tennislabjournal.com). Spin follows the measured 3,700 rpm average (tennisplayer.net, The Modern Pro Slice). Check with `tools/slice.mjs`.
+
+## Choosing the shot (26 December 2026, version 2 only)
+All in `sim.js`, `press()` and `reswing()`.
+- The last button pressed is the shot, before or after the opponent hits and right up to contact. Its power builds from its own press. With more than 0.26 s left the arm changes to the new stroke; later than that only the ball changes.
+- Two Slice presses within 0.4 s make a lob, on touch and on the A key. W is still a lob on a keyboard.
+- Letting go of an earlier button no longer releases the newer one (`game.js`). A ring round Slice shows its hold.
+- Topspin and Flat share their power (Jeffrey: "change to sliding from top spin button to flat button valid to be a flat shot? And the power accumulates too"). Sliding the held thumb from one to the other changes the shot and keeps the power, also on the serve (`game.js`, `slide()`; `sim.js`, `press()`). On a keyboard, press D while still holding S. Sliding to Slice does nothing. Check: `tools/slide.mjs`.
+- Checks: `tools/change.mjs` (order and timing of presses), `tools/tap.mjs` (real touch and key events), `tools/swap.mjs` (how a change looks).
+
+## Topspin and Flat (26 December 2026, version 2 only)
+In the code Flat is still called `power`. The numbers are at the top of `sim.js`: `HOLD`, `FLAT`, `RUSH`, `CPU`.
+- Topspin (`shotFor`): a hold adds 900 rpm, height and depth, and 1.5 m/s. A full hold carries a small risk (about 2 to 6% misses when set).
+- Flat: a hold adds up to 6 m/s. `trouble()` measures a bad moment: late or running, ball under 0.7 m or over 1.35 m, far behind the baseline. Extra speed when set (`FLAT.set`) counts only near or inside the baseline (`FLAT.line`).
+- `RUSH`: little time since the other player's shot lowers the quality of the reply, for both players. `HOLD.heavy`: a heavy topspin makes the computer's next shot less accurate. Together they brought rallies back down.
+- Computer (`pickStroke`): Flat when set on a short ball; from the baseline more when the ball came slowly or there is a gap.
+- Serve: Topspin button = kick serve at any hold, Flat = fast serve.
+- Checks: `tools/split.mjs` (same situations, stroke flipped at random), `tools/policy.mjs` and `go.sh` (Jeffrey's own test, from `notes/flat-topspin-test-copy.txt`), `lv.sh`, `flat.mjs` (button, ring, clips, layout pictures).
+- Result, points won Topspin / Flat: set on a short ball Medium 92/98, Pro 80/89, Legend 58/64 (small sample); late Pro 42/31, Legend 24/13. Pro rallies 7 to 10 shots.
+- Still open: on Medium, hitting Flat from the baseline as well wins less than steady topspin in Jeffrey's own test (47 against 55%).
+
+## Closer to real tennis (26 December 2026, version 2 only)
+Jeffrey: "The top spin is really a bit too slow. I'm wondering is the person height/ legs length/ running distance vs court length ratio accurate as compared to real world?"
+- Court, net: official sizes. The photo cameras match the painted lines and the people in the photos.
+- Players were drawn about 3% too tall (hair and shoes came on top of the listed height). `UNIT` in `figure.js` and the same number in `sim.js` are now 18.25. Sinner is 191 cm (Roland Garros site: 6 ft 3), set in `game.js`.
+- Hip joint about 53% of height. Top running speed about 20 to 22 km/h and 17 to 21 m per point (`tools/dist.mjs`); Djokovic and Nadal ran 17 to 18 m per point in the 2012 Melbourne final, at over 20 km/h (PMC3995216). A typical point is given as 8 to 12 m, about 3 m a shot; the game has about 4.
+- Topspin: full hold 110 to about 120 km/h (118 to 125). Real: top ten average forehand 122 (tennisplayer.net 2023), Alcaraz 130, Sinner 125 (puntodebreak 2025). `HOLD.top`, `HOLD.topV`, `HOLD.low` (lower over the net).
+- `WEAK`: a stretched or rushed reply drops short, for both players. `CPU.go/open/wide`: the computer goes for the open side near the line. `HUMAN.react`: 0.2 s before your player runs.
+- Rally winners (scripted Alcaraz against Sinner, mixing shots): Pro about 1 in 3 points, Legend 3 in 10 with the computer hitting about 17% (was 2%). Rallies: Pro about 6 to 7, Legend 8 to 9. Real average about 4 to 4.7 for these six (Tennis Abstract).
+- Points won by the same script: Medium 92, Pro 82, Legend 56 (before: 90, 75, 50).
+
+## Flat that stays in (27 December 2026, version 2 only)
+Jeffrey: "During rally, flat stroke always goes to the net or out even good positioning and non aggressive targeting". The script used for tuning (`split.mjs`) pressed early and stood still, so it hid the problem. `tools/touch.mjs` plays like a thumb: reacts late, steers with the stick, presses about 0.7 s before contact, holds, aims with the same stick. Tune strokes with it as well as with `split.mjs`.
+- Causes: standing behind the baseline (the normal place) counted as trouble twice; needing 0.2 s standing still; stick up aimed 0.9 m from the baseline with a flat, unforgiving path.
+- Now (`FLAT`, `trouble()`, `humanAim()`): 0.12 s set is enough, distance hardly adds risk but takes up to 13% pace, stick up aims 1.4 m inside for Flat (1.2 m for Topspin). Topspin also misses less (`HOLD.risk`).
+- Legend, Federer v Djokovic, stick well forward, about 1 s or more to prepare and a short run: Flat misses 29% before, 5% after. All flat shots 30% before, 11% after. Aimed close to the sideline when set: 11%.
+- Script win rates (mix): Pro 78 to 85, Elite 68, Legend 54 to 54.
+
+## Full point replay (26 December 2026, version 2 only)
+Jeffrey: "Gimme an option to watch a full point replay (highlight)". Two ways in: "Full point" at the top of any replay, and "Watch the last point" in the pause menu (any point, even with replays off; the pause menu comes back afterwards, match untouched). It runs at match speed from the serve, slow at the last shot. "Angle" switches between TV, behind the winner and behind the opponent.
+- `game.js`: `lp` (last point), `startReplay(full, paused)`, `nextAngle()`, `lastPoint()`. The tape holds about 90 s; a longer point starts later than the serve.
+- Check: `tools/fullpoint.mjs`. Keep the pause dialog short: on a phone on its side it only just fits.
+- Also fixed: Laver Cup and Indian Wells had no picture on the Court page in the 3D view.
+
+## Far serve in view, and a fair returner (26 December 2026, version 2 only)
+- Jeffrey: "Djokovic serve is being cut off due to the zoom". In `photoShot()` (`game.js`), while the far player serves the picture moves down until 3.35 m above the far baseline shows (`REACH`), and steps back only if the near player waits deep; then the sides fade softly. On Roland Garros and Wimbledon the near player's shoes or lower legs can be cut instead. Rallies are unchanged. Check: `tools/farserve.mjs`.
+- Jeffrey: "I don't want it to be cheating, like the game knows where I'm serving, but the CPU should just guess or be neutral". The computer never reads the stick. It starts neutral, leans by where earlier serves landed on that side (`lean`), and reads a serve no sooner than 0.2 s after the hit, the same as the human player (Elite and Legend were 0.18 and 0.15 s). Check: `tools/fair.mjs` plays the same point with opposite aims and finds when the computer first moves differently.
+
+## Return position and serve angles (26 December 2026, version 2 only)
+Jeffrey: "Why returning serve is on fix location. Serving seems can't aim extreme angle". `SERVE` and `RETURN`, `stand()`, `serveSpot()` in `sim.js`.
+- Before: the stick was ignored until the serve was struck, and serve aim stopped 0.5 m from the centre line and 0.55 m inside the sideline, always at the same depth.
+- Returning: the stick moves the player while the computer serves, 1.4 to 5.7 m from the centre and 8.5 to 16.4 m from the net. The spot at the moment of the serve is remembered per side (deuce, advantage) for the match.
+- Serving: 0.22 m from the centre line to 0.17 m inside the sideline (0.25 m for slice, 0.37 m for flat). Wide serves land shorter; stick up is deeper, stick down shorter. A full wide topspin crosses the baseline at 6.2 m from the centre, was 5.3.
+- The computer serves towards the space you leave, leans towards where you keep serving, and steps in 0.7 m on second serves.
+- Checks: `tools/serve.mjs` (placement, faults, aces, return spots) and `tools/spot.mjs` (real stick, with pictures).
+
+## Running and turning (26 December 2026, version 2 only)
+Jeffrey: "check if the change of direction is real enough, or too easy. Like if u run full speed to left, its harder to change". `TURN` in `sim.js`.
+- Before: acceleration already existed (9.5 m/s2 on hard), but stopping and turning had the same grip at any speed. Now push-off fades with speed, grip for stopping and cutting drops towards full speed, and a turn from a sprint costs a planted step of up to 0.2 s. The planner (`planFor`) knows about running the wrong way. Same rules for the computer.
+- Hard court, Alcaraz, run left then turn back and pass the start again: full speed 1.13 to 1.41 s, overshoot 1.66 to 2.32 m; half speed 0.57 to 0.73 s; jog 0.28 to 0.43 s.
+- 5 m, turn, 5 m back: 2.56 to 2.90 s. German elite juniors aged about 16 to 18 average 3.58 s in a similar test (Volk 2023), so the game is still a little quicker than life.
+- Check: `tools/turn.mjs`. `tools/seen.mjs` takes a match picture; the first drawn frame of a test has no players because the pictures are still loading.
+
+## Photo courts on wide screens (26 December 2026, version 2 only)
+In `game.js`, `photoShot()`. On a screen wider than the 16:9 photo, the picture grows to the full width, as long as both players still fit at their usual places. Roland Garros is the one that stops just short (about 3% soft edge each side) because its photo is taken from steeper up. The picture slides up and down a little to follow the near player. `under()` fades the buttons while the near player is behind them. Upright phones and laptops are unchanged. Check with `tools/fill.mjs` and `tools/faint.mjs`.
+
+## Computer on the run (26 December 2026, version 2 only)
+All in `sim.js`. When stretched, the computer used to lob 15% of the time even with the human on the baseline, and it floated balls picked up right after the bounce. Now (`pickStroke`) a lob from the run needs the human inside 9 m, or a ball almost out of reach (1 in 20); forehands on the run are mostly driven, not sliced. Baseline half volleys by the computer are hit through at about 107 km/h (`tryHit`). To keep the difficulty the same, Elite and Legend lose a little pace and control at full stretch. With a full-power corner hitter on Indian Wells, Sinner's shots over 3 m high fell from 12% to 1%. Full-power check on Legend: 66% before, 64% after. Check with `tools/loopy.mjs`.
+
+## Courts (26 December 2026)
+
+`tennis-data-6-courts.bin` holds six photo courts; `tennis-data.bin` holds the first four and still works. Indian Wells (id 06) is the game folder's own picture, `Data/Court06/Stadium 1/Day`, with the TV channel logo taken off. The game folder has no Laver Cup court, so id 10 is made from the Paris indoor picture (`CustomCourt05/Central`): recoloured, sponsors removed, plain LAVER CUP lettering added.
+
+To add another: `courts/fit.py` finds the camera from the court lines, `courts/make.py` cleans the picture, `tools/add_courts.py` adds it to a data file. Then add its look to `VENUES` and its measurements to `PLAN` in `arena.js`, and its id to the two small lists in `game.js` (air density, hit sounds).
+
+## Before each update
+
+1. `tools/load.mjs`: picks the data file as a person does, reloads and starts a match
+2. `tools/simp.sh`: difficulty check for each level
+3. `tools/net.mjs`: serve and volley, and rushing the net
+4. `tools/flash.mjs`: looks for jumps in a swing
+5. `tools/replays.mjs`, `tools/end.mjs`: replays and the end of a match
+
+The scripts expect the working folder `/home/user/pt2` with `src/` and a local copy of three.js in `tools/three/`. They use a simulated browser, so an iPhone still needs a real try.
