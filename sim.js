@@ -355,6 +355,15 @@ export class Match {
       else if (s.games[0] === this.games && s.games[1] === this.games) s.tb = true;
     } else if (!s.tb && s.pts[0] >= 4 && s.pts[0] === s.pts[1]) s.pts = [3, 3];
     this.p[w].act = 'cheer'; this.p[w].cheer = game || why === 'winner' || why === 'ace';
+    if (game && !this.over) {
+      const totalGames = this.score.games[0] + this.score.games[1] + this.score.done.reduce((a, g) => a + g[0] + g[1], 0);
+      if (totalGames % 2 === 1) {
+        for (const pl of this.p) {
+          const rec = 0.14 + Math.max(0, Math.min(0.08, ((pl.s?.stam ?? 65) - 50) * 0.0016));
+          pl.stam = Math.min(1, pl.stam + rec);
+        }
+      }
+    }
     this.emit('point', { w, why, game, set, match: this.over, server, rally: this.hits });
   }
   // ---- footwork and strokes
@@ -423,11 +432,27 @@ export class Match {
     // The planted step: the faster the run was, the longer the foot stays down before the push the other way.
     p.fast = Math.max(sp0, (p.fast || 0) - dt * 9); if (sp0 < 0.8 && p.fast > TURN.from && a > 1.5) { p.plant = TURN.plant * clamp((p.peak - TURN.from) / (p.max - TURN.from), 0, 1); p.fast = 0; } if (sp0 > TURN.from) p.peak = Math.max(sp0, p.peak || 0); else if (sp0 < 0.3 && !(p.plant > 0)) p.peak = 0; p.plant = Math.max(0, (p.plant || 0) - dt);
     const lim = (p.plant > 0 ? go * 0.25 : c < 0 ? lerp(cut, stop, -c) : lerp(cut, go, c)) * (p.human && urgent && p.stroke && (p.plan?.kind === 'volley' || p.plan?.kind === 'half') ? 1.6 : 1) * dt, k = a > lim ? lim / a : 1; // a volley is met with a lunge
-    p.vx += ax * k; p.vz += az * k; const sp = Math.hypot(p.vx, p.vz); if (sp > p.max) { p.vx *= p.max / sp; p.vz *= p.max / sp; }
+    p.vx += ax * k; p.vz += az * k; const sp = Math.hypot(p.vx, p.vz); const stamMax = p.max * (0.86 + 0.14 * p.stam); if (sp > stamMax) { p.vx *= stamMax / sp; p.vz *= stamMax / sp; }
     // Hard stops from speed: a slide on clay, a squeak on a hard court.
     p.slide = Math.max(0, p.slide - dt); p.split = Math.max(0, p.split - dt); if (braking && a * k > lim * 0.9 && sp0 > 3.1 && !(p.slid > this.t)) { p.slid = this.t + 0.9; if (this.court.surface === 'clay') p.slide = 0.36; this.emit('stop', { i, x: p.x, z: p.z, vx: p.vx, vz: p.vz }); }
-    // Long rallies tire the legs a little. Better stamina loses less and all of it comes back between points.
-    p.stam = clamp(p.stam + (sp > 3 ? -dt * (0.062 - p.s.stam * 0.0006) : dt * (this.phase === 'rally' ? 0.012 : 0.16)), 0.25, 1);
+    // Selective open-stance slide into groundstrokes (clay most frequent, rare on hard/grass, gated by stretch/speed & cooldown).
+    const sw = p.swing, isGround = sw && !sw.serve && (sw.clip?.key?.startsWith('fh') || sw.clip?.key?.startsWith('bh'));
+    const nearHit = isGround && Math.abs(sw.hitT - this.t) < 0.24 && !sw.done;
+    const wideStretch = Math.abs(p.vx) > 3.55 || Math.abs(p.x) > 3.45;
+    const surfChance = this.court.surface === 'clay' ? 0.62 : this.court.surface === 'hard' ? 0.16 : 0.09;
+    const slideDur = this.court.surface === 'clay' ? 0.36 : this.court.surface === 'hard' ? 0.22 : 0.16;
+    if (nearHit && wideStretch && !(p.slid > this.t) && p.slide <= 0.05 && rnd() < surfChance) {
+      p.slid = this.t + (this.court.surface === 'clay' ? 1.05 : 1.45);
+      p.slide = slideDur;
+      p.openStance = 1;
+      this.emit('stop', { i, x: p.x, z: p.z, vx: p.vx, vz: p.vz });
+    }
+    if (p.slide <= 0.02) p.openStance = Math.max(0, (p.openStance || 0) - dt * 4.5);
+    // Persistent match stamina: drains on sprints/slides, recovers slowly between points, and gets a real-world-style boost on odd changeovers.
+    const statStam = Math.max(25, Math.min(95, p.s?.stam ?? 65));
+    const drainRate = (0.014 - statStam * 0.00009) * (p.slide > 0 ? 1.35 : 1);
+    const recRate = this.phase === 'rally' ? 0.0025 : this.phase === 'dead' ? 0.022 : 0.008;
+    p.stam = clamp(p.stam + (sp > 3.2 ? -dt * drainRate : dt * recRate), 0.42, 1);
     p.x = clamp(p.x + p.vx * dt, -8.5, 8.5); p.z += p.vz * dt; const m = p.z * p.side; if (m < 0.7) p.z = 0.7 * p.side; const far = this.court.id === '02' ? 16.6 : 17.5; if (m > far) p.z = far * p.side;
   }
   calledOut(l, p) {

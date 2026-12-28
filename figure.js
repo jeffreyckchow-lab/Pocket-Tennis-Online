@@ -207,7 +207,7 @@ export class Figure {
   // ---- live motion: choose clips from what the simulated player is doing, then adapt the body to the ball and the ground
   show(p, M, dt, ball) {
     const D = this.D, c = this.info.clips, t = M.t, side = p.side, f = -side, sp = Math.hypot(p.vx, p.vz), lx = p.vx * f * this.mir, lz = p.vz * f, me = M.p.indexOf(p), clay = M.court.surface === 'clay', root = this.root;
-    const S = p.swing, serving = p.act === 'serve' && M.serving && M.server === me, waitServe = !serving && !S && M.phase === 'serve' && M.server === me, rem = S && !S.serve ? S.hitT - t : -9;
+    const S = p.swing, isGround = !!(S && !S.serve && (S.clip?.key?.startsWith('fh') || S.clip?.key?.startsWith('bh'))), serving = p.act === 'serve' && M.serving && M.server === me, waitServe = !serving && !S && M.phase === 'serve' && M.server === me, rem = S && !S.serve ? S.hitT - t : -9;
     // Footwork: side steps for short adjustments, a turned sprint to cover ground, back-pedal to give room.
     const ang = Math.atan2(lx, lz), was = this.kLeg; let mv; const slide = p.slide > 0;
     if (sp > (was === 'run' ? 2.5 : 3.3) && Math.abs(ang) < 2.2) mv = 'run'; else if (Math.abs(lx) > Math.abs(lz) * 0.8) mv = lx < 0 ? 'right' : 'left'; else mv = lz > 0 ? 'run' : 'back';
@@ -284,7 +284,12 @@ export class Figure {
     const tw = -this.yaw * (S ? 0.92 : 0.55); if (Math.abs(tw) > 0.01) for (const j of this.J.sp) this.spinG(j, new Q().setFromAxisAngle(UP, clamp(tw, -1.5, 1.5) / 3));
     if (w > 0.001) this.arm(off, w, hips, jump * w);
     if (ball && !serving) this.gaze(ball, dt, M.phase === 'dead' ? 0.35 : 0.85);
-    this.feet(feet, dt, { lift, free: serving || slide || hop > 0.004 || jump * w > 0.3, sp }); this.apply();
+    this.feet(feet, dt, { lift, free: serving || slide || hop > 0.004 || jump * w > 0.3, sp }); if (slide && isGround) {
+      const dir = (S?.clip?.key?.startsWith('bh') ? -1 : 1) * this.mir;
+      this.root.rotation.y += dir * 0.22 * Math.min(1, p.slide / 0.24);
+      this.root.position.y -= 0.055 * Math.min(1, p.slide / 0.24);
+    }
+    this.apply();
     this.dust = slide && clay;
   }
   arm(off, w, hips, up) {
