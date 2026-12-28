@@ -273,7 +273,10 @@ export class Match {
     }
     if (C.human) (C.spot ||= [])[k] = { x: C.x * boxSign, z: C.z * C.side };
     const ty = S.type === 'topspin' ? { v: 45, top: 2900, side: 60 } : S.type === 'slice' ? { v: 49, top: 900, side: 190 } : S.type === 'power' ? { v: 57, top: 700, side: 20 } : { v: 47, top: 1600, side: 60 };
-    const svBonus = !L && S.charge > 0.65 ? (S.charge - 0.65) * 0.14 : 0; let v = (ty.v + sk.svP / 60 * 6) * (L ? L.pace * 0.97 : 0.88 + 0.12 * S.charge + svBonus); if (second && S.type !== 'power') v *= 0.88; v = Math.min(v, capServe(sk) * (0.985 + svBonus * 0.35));
+    const svFat = 0.86 + 0.14 * p.stam;
+    const svBonus = !L && S.charge > 0.65 ? (S.charge - 0.65) * 0.14 : 0; let v = (ty.v + sk.svP / 60 * 6) * (L ? L.pace * 0.97 : 0.88 + 0.12 * S.charge + svBonus) * svFat; if (second && S.type !== 'power') v *= 0.88; v = Math.min(v, capServe(sk) * (0.985 + svBonus * 0.35) * svFat);
+    const svCost = S.type === 'power' ? 0.032 : S.charge > 0.65 ? 0.02 : 0.01;
+    p.stam = clamp(p.stam - svCost * (1.2 - Math.min(0.4, (sk.stam ?? 65) * 0.004)), 0.42, 1);
     const riskV = S.type === 'power' ? 1.35 : S.type === 'normal' ? 1 : 0.7;
     const err = (1.35 - sk.svC / 100 - sk.svP / 400) * riskV * (second ? 0.6 : 1) * (L ? L.err ** 0.5 : 0.85);
     const s = solveShot(this.ball, boxSign * at.across, dir * at.depth, v, ty.top * RPM, -ty.side * p.mir * dir * -1, S.type === 'power' ? 0.07 : 0.14);
@@ -507,7 +510,11 @@ export class Match {
     const run = Math.hypot(p.vx, p.vz) / p.max, half = volley === 'half', high = half ? 0 : Math.abs(P.by - P.c.oy);
     const rush = volley || this.hits < 2 ? 0 : clamp((RUSH.from - (this.t - this.hitT)) / 0.4, 0, 1); // little time since the other player's shot: a flat ball hit from inside the court does this
     let q = clamp(1 - e * 0.45 - run * 0.3 - Math.max(0, high - 0.25) * 0.35 - Math.max(0, P.v - 16) * 0.028 - RUSH.q * rush, 0.12, 1); q *= 0.8 + 0.2 * ch;
-    const chBonus = p.human && ch > 0.65 ? (ch - 0.65) * 0.16 : 0; let depth = S.depth + (p.human && ch > 0.65 ? (ch - 0.65) * 1.4 : 0), tx, v = (S.v + S.dv * pow) * (0.74 + 0.26 * q) * (L ? L.pace : 0.9 + 0.12 * ch + chBonus), top = (S.top + S.lift * sk.lift) * RPM, margin = S.margin, side = 0;
+    const hitFat = 0.84 + 0.16 * p.stam;
+    q *= 0.88 + 0.12 * p.stam;
+    const chBonus = p.human && ch > 0.65 ? (ch - 0.65) * 0.16 : 0; let depth = S.depth + (p.human && ch > 0.65 ? (ch - 0.65) * 1.4 : 0), tx, v = (S.v + S.dv * pow) * (0.74 + 0.26 * q) * (L ? L.pace : 0.9 + 0.12 * ch + chBonus) * hitFat, top = (S.top + S.lift * sk.lift) * RPM * (0.9 + 0.1 * p.stam), margin = S.margin, side = 0;
+    const stCost = type === 'power' ? 0.026 : ch > 0.65 ? 0.016 : 0.006;
+    p.stam = clamp(p.stam - stCost * (1.2 - Math.min(0.4, (sk.stam ?? 65) * 0.004)), 0.42, 1);
     if (!fh && S.top > 0) { v *= 0.95; top *= 0.8; }
     if (S.top < 0) side = (fh ? 1 : -1) * p.mir * p.side * 35;
     if (volley === 'volley') { v = type === 'power' ? 27 : type === 'drop' ? 9 : type === 'lob' ? 15 : 21; top = type === 'lob' ? 0 : -500 * RPM; margin = type === 'lob' ? 2.5 : 0.18; depth = type === 'drop' ? 2.4 : 8.2; }

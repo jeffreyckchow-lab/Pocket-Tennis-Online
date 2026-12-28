@@ -199,7 +199,11 @@ function board() {
   boardArena(); if (M.practice) { const n = M.phase === 'dead' ? M.lastN || 0 : Math.max(0, M.hits - 1); [['RALLY', n], ['BEST', Math.max(M.best, n)]].forEach(([t, v], i) => { const r = $('board').rows[i], th = document.createElement('th'), c = document.createElement('td'); th.textContent = t; c.textContent = v; c.className = 'pt'; r.replaceChildren(th, c); }); return; }
   const s = M.score, pts = M.scoreText(), sv = M.server;
   [...$('board').rows].forEach((r, i) => {
-    r.replaceChildren(); const th = document.createElement('th'); th.textContent = last(M.p[i].info.name); if (sv === i && !M.over) th.className = 'srv'; r.append(th);
+    r.replaceChildren(); const th = document.createElement('th'); th.textContent = last(M.p[i].info.name); if (sv === i && !M.over) th.className = 'srv';
+    const bar = document.createElement('i'), st = Math.max(0, Math.min(1, M.p[i].stam ?? 1));
+    bar.className = 'stam' + (st < 0.62 ? ' low' : st < 0.8 ? ' mid' : '');
+    bar.style.setProperty('--s', Math.round(st * 100) + '%');
+    th.append(bar); r.append(th);
     for (const g of s.done) { const c = r.insertCell(); c.textContent = g[i]; } if (!M.over) { r.insertCell().textContent = s.games[i]; const c = r.insertCell(); c.textContent = pts[i]; c.className = 'pt'; }
   });
 }
@@ -368,7 +372,7 @@ function frame(dt) {
             sv: M.serving ? { type: M.serving.type, t: M.serving.t, ch: M.serving.charge, h: M.serving.held } : null,
             p: M.p.map(q => ({
               x: q.x, z: q.z, vx: q.vx, vz: q.vz, act: q.act, actT: q.actT || 0,
-              ch: q.charge || 0, st: q.stroke, hd: !!q.held, sl: q.slide || 0, sp: q.split || 0, cr: !!q.cheer,
+              ch: q.charge || 0, st: q.stroke, hd: !!q.held, sl: q.slide || 0, sp: q.split || 0, cr: !!q.cheer, stm: q.stam ?? 1,
               sw: q.swing ? { k: Object.keys(q.clips).find(k => q.clips[k] === q.swing.clip) || 'fh', t0: q.swing.t0, hitT: q.swing.hitT, until: q.swing.until, done: !!q.swing.done, w: q.swing.w, half: !!q.swing.half, serve: !!q.swing.serve } : null
             })),
             ev
@@ -383,6 +387,7 @@ function frame(dt) {
     }
     if (replay || intro > 0) spot.visible = drop.visible = false; dust.tick(g * (replay ? 0.4 : 1));
     const my = me(), p = M.p[my]; { const c = M.serving && M.server === my ? M.serving.charge / 0.99 : p.stroke ? p.charge : 0; if (c !== lastC) { lastC = c; const k = $('pad'), on = c ? (M.serving && M.server === my ? M.serving.type : p.stroke) : ''; for (const b of k.children) b.style.setProperty('--c', b.dataset.s === on ? c : 0); } }
+    if (M && !M.practice) { const bars = $('board').querySelectorAll('.stam'); bars.forEach((b, i) => { const st = Math.max(0, Math.min(1, M.p[i]?.stam ?? 1)); b.style.setProperty('--s', Math.round(st * 100) + '%'); b.className = 'stam' + (st < 0.62 ? ' low' : st < 0.8 ? ' mid' : ''); }); }
     if (callT > 0 && (callT -= dt) <= 0) $('call').classList.remove('on'); if (spT > 0 && (spT -= dt) <= 0) $('speed').classList.remove('on'); if (hawkT > 0 && (hawkT -= dt) <= 0) $('hawk').hidden = true;
   } else if (figs.length && !$('menu').hidden) { showcase(dt); const t = arena ? arena.t * 0.05 : 0; if (arena?.photo) photoShot(1, 0, 1, 0, dt); else { eye.set(Math.sin(t) * 9, 5.2 + Math.sin(t * 0.7) * 0.8, 16.5); at.set(Math.sin(t) * -2, 2.6, -8); shot(eye, at, innerWidth < innerHeight ? 62 : 40, dt, 2); } }
   if (!arena || !running && $('menu').hidden) return; const menu_ = !$('menu').hidden; arena.tick(dt, menu_ ? null : ball.position, cam); dust.m.uniforms.px.value = (arena.photo ? lens.h : innerHeight) * renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); if (window.__quiet) return;
@@ -742,7 +747,7 @@ net.onData = d => {
       M._tp[i].x = v.x; M._tp[i].z = v.z;
       q.vx = v.vx; q.vz = v.vz;
       q.act = v.act; q.actT = v.actT; q.charge = v.ch; q.stroke = v.st; q.held = v.hd;
-      q.slide = v.sl; q.split = v.sp; q.cheer = v.cr;
+      q.slide = v.sl; q.split = v.sp; q.cheer = v.cr; if (v.stm !== undefined) q.stam = v.stm;
       q.swing = v.sw ? { clip: q.clips[v.sw.k] || q.clips.fh, t0: v.sw.t0, hitT: v.sw.hitT, until: v.sw.until, done: v.sw.done, w: v.sw.w, half: v.sw.half, serve: v.sw.serve } : null;
     });
     if (d.ev && d.ev.length) {

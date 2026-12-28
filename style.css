@@ -328,3 +328,10 @@ body.inmenu:not(:has(#menu[data-s="home"])) #stage::after{
   }
   #load section.load-card{margin:auto 16px calc(24px + var(--b));width:auto;padding:22px}
 }
+
+/* ---- Live Scoreboard Stamina Bar ---- */
+#board th{position:relative;padding-bottom:8px}
+#board .stam{display:block;height:3px;width:100%;margin-top:4px;border-radius:2px;background:#ffffff24;overflow:hidden}
+#board .stam::after{content:"";display:block;height:100%;width:var(--s,100%);background:#d9f24a;transition:width .18s linear,background-color .25s ease}
+#board .stam.mid::after{background:#f4b93a}
+#board .stam.low::after{background:#ff5a3c}
