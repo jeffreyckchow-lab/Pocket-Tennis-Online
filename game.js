@@ -133,6 +133,12 @@ function layout() { quality(ql); for (const c of [cam, mcam]) { c.aspect = inner
 addEventListener('resize', layout);
 const urls = {}, tex = {}, tl = new THREE.TextureLoader();
 function texture(key, ref, type) { if (!tex[key]) { const t = tex[key] = tl.load(url(ref, type)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; } return tex[key]; }
+// Roland Garros and Wimbledon are narrower than a phone screen, so a picture of what lies beyond each side is laid next to the photo. Without the file the edges just fade as before.
+const SIDED = new Set(['01', '02']), SIDE = 264 / 1920, OVER = 48 / 1920; let sideId = '';
+function sides(id) {
+  if (id === sideId) return; sideId = id; document.body.classList.remove('sided'); if (!id) return;
+  const im = new Image(), u = `sides-${id}.webp`; im.onload = () => { if (sideId !== id) return; $('sl').style.backgroundImage = $('sr').style.backgroundImage = `url(${u})`; document.body.classList.add('sided'); }; im.onerror = () => { if (sideId === id) sideId = ''; }; im.src = u;
+}
 const flat = () => cfg.vw !== '3d'; // photo courts unless the 3D stadiums are chosen
 const tod = c => VENUES[c.id].indoor ? 'night' : cfg.td; // an indoor court always has the lights on
 function setCourt(c) {
@@ -140,7 +146,7 @@ function setCourt(c) {
   court = c; const ph = flat();
   if (!arena || arena.id !== c.id || !!arena.photo !== ph) { arena?.dispose(); if (ph) { const n = texture('net' + c.id, c.net, 'image/webp'); n.flipY = true; arena = new PhotoCourt(scene, renderer, c, n); } else { arena = new Arena(scene, renderer, c.id, tod(c)); staff(); } renderer.shadowMap.once = false; } else if (!ph && arena.T !== TIMES[tod(c)]) arena.setTime(tod(c));
   document.body.classList.toggle('flat', ph); if (ph) { const u = urls[c.id] ||= url(c.image, 'image/jpeg'); for (const i of ['photo', 'blur']) if ($(i).src !== u) $(i).src = u; } else cam.clearViewOffset();
-  view.snap = true; layout();
+  sides(ph && SIDED.has(c.id) ? c.id : ''); view.snap = true; layout();
 }
 
 // ---- kit colours: move the cloth's main colour to the chosen one, keeping folds, trim and logos
@@ -284,6 +290,7 @@ function photoShot(zoom, x, y, z, dt, k = 4) {
   const q = view.snap ? 1 : 1 - Math.exp(-dt * k); view.snap = false; lens.z += (zoom - lens.z) * q; lens.u += ((pv.x + 1) / 2 - lens.u) * q; lens.v += ((1 - pv.y) / 2 - lens.v) * q;
   const s = lens.z, w2 = w * s, h2 = h * s, a = Math.min(1, (s - 1) / 0.35), x0 = (W - w) / 2, y0 = !land ? H * 0.1 : h <= H ? (H - h) / 2 : lens.y * H, fit = (o, size, room) => size >= room ? Math.max(room - size, Math.min(0, o)) : (room - size) / 2, X = x0 + (fit(W / 2 - lens.u * w2, w2, W) - x0) * a, Y = y0 + (fit(H * 0.52 - lens.v * h2, h2, H) - y0) * a;
   lens.h = h2; cam.setViewOffset(w2, h2, -X, -Y, W, H); const p = $('photo').style; p.width = w + 'px'; document.body.classList.toggle('fill', w >= W - 1); p.setProperty('--m', Math.min(5, Math.max(0, W - w) / W * 100).toFixed(2) + '%'); p.height = h + 'px'; p.transform = `translate(${X}px,${Y}px) scale(${s})`;
+  document.body.classList.toggle('wide', w * (1 + 2 * SIDE) >= W - 1); for (const [i, x] of [['sl', -SIDE], ['sr', 1 - OVER]]) { const e = $(i).style; e.width = (SIDE + OVER) * w + 'px'; e.height = h + 'px'; e.transform = `translate(${X + x * w * s}px,${Y}px) scale(${s})`; }
 }
 function close_(p, b) { const A = innerWidth / innerHeight, port = A < 1.15; eye.set(p.x * 0.86, port ? 4.6 : 3.15, p.z + (port ? 8.6 : 6.6)); at.set(p.x * 0.42 + b.x * 0.12, port ? -1.2 : 0.55, -7); return port ? 62 : 44; }
 function camera(dt) {
