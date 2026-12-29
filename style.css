@@ -100,6 +100,10 @@ kbd{display:none}.kb #stick{display:none}.kb .k kbd{display:block;font:600 15px/
 #stage img{position:absolute;display:none}.flat #stage img{display:block}
 #photo{left:0;top:0;transform-origin:0 0;max-width:none;-webkit-mask-image:linear-gradient(90deg,#0000,#000 var(--m,5%),#000 calc(100% - var(--m,5%)),#0000);mask-image:linear-gradient(90deg,#0000,#000 var(--m,5%),#000 calc(100% - var(--m,5%)),#0000)}
 .fill #photo{-webkit-mask-image:none;mask-image:none}
+/* painted continuations of the photo to the left and right: 264 px past each edge of the 1920 px picture and 48 px fading out over it, both in one file */
+#sl,#sr{position:absolute;left:0;top:0;display:none;transform-origin:0 0;background-size:200% 100%;background-position:0 0}#sr{background-position:100% 0}.flat.sided #sl,.flat.sided #sr{display:block}
+.sided:not(.fill) #photo{-webkit-mask-image:none;mask-image:none}
+.sided:not(.wide) #sl{-webkit-mask-image:linear-gradient(90deg,#0000,#000 25%);mask-image:linear-gradient(90deg,#0000,#000 25%)}.sided:not(.wide) #sr{-webkit-mask-image:linear-gradient(-90deg,#0000,#000 25%);mask-image:linear-gradient(-90deg,#0000,#000 25%)}
 #blur{inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);object-fit:cover;filter:blur(18px) brightness(.45)}
 #tdrow{display:flex;align-items:center;gap:12px}.light{flex-wrap:wrap}
 @media (orientation:portrait) and (max-width:820px){.light{justify-content:center;gap:8px 14px}}
