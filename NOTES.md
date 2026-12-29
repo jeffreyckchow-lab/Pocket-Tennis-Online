@@ -195,3 +195,10 @@ The scripts expect the working folder `/home/user/pt2` with `src/` and a local c
 - Corners: `EDGE` in `sim.js`. Spread grows when Topspin (and a little when Flat) is aimed near a line, more when deep, late or running. Aiming about three quarters of the way out stays fairly safe.
 - Legend: fewer errors, quicker read, and `CALM`: less bothered by heavy topspin, longer replies when rushed. Running speed and shot speed limits are unchanged, and it still never reads the stick.
 - Online: `watch()` in `net.js` sends a beat every 1.5 s. After 6 s of silence the game says "Waiting for opponent", after 30 s (or at once if the other player leaves properly) the match ends with a message.
+
+## Online play between two people (29 December 2026)
+Jeffrey, after a match with a friend: "feel that the agility is too harsh, serve is too hard to return, a bit too much errors". 28 of the 65 points were aces. `DUEL` in `sim.js` holds what is eased, online only; solo play and the computer levels do not use it.
+- Main cause: while the stick was still held, the returner ran where it pointed and not to the serve. Online (with automatic footwork) the player now goes to the serve whatever the stick does; the stick still aims once a button is pressed.
+- Also: serves 4% slower, a quicker first step, turning from speed costs about half as much, a little less spread.
+- Jeffrey: "we tried to guess right or left before the serve happens". `lean`: once the server has started, moving to a side is a lean (2.4 m/s at most). `guess`, `save`: while returning, turning back costs nothing extra and grip is higher, so a wrong guess can often be saved. A right guess still helps. Check: `GUESS=.35` with `duel.mjs`.
+- Check: `duel.mjs` (two thumb-like players, `SX=1` for big serves at the lines). Match speed online is fixed at 0.92 (`pace()` in `game.js`).
