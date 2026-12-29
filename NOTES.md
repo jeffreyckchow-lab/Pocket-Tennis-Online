@@ -211,7 +211,7 @@ With the picture size fixed, these two photos cover only 82% and 86% of a wide p
 
 ## Smooth, realistic movement (29 December 2026)
 Jeffrey: "Movement are not smooth and realistic enough". Looks only: speed, reach, shots and difficulty are untouched, and the same seeded match gives the same score and positions as before.
-- Vanishing player: a player backing away quickly, before their first ground stroke of the match, was given an invalid angle and disappeared for up to a second at a time. `this.open` was used for two things; the slide now has its own `os` and `sl`.
+- Vanishing player: a player backing away quickly, before their first ground stroke of the match, was given an invalid angle and disappeared for a fraction of a second at a time. `this.open` was used for two things; the slide now has its own `os` and `sl`.
 - Screen judder: the match moves in 1/120 s steps, which did not line up with the screen on Slow, Relaxed and online. `Match.seen()` gives the picture between two steps, for players, ball and replays.
 - Joins between clips (`settle()`) keep the body's speed as well as its position, and clips are read with a cubic. Looping clips use their true length (`loopLength()`); Federer's run used to drop a frame each cycle.
 - Steps: `study()` measures each footwork clip, then steps are stretched and turned to match the real ground speed and direction. One step counter runs through all footwork. Feet stand only while they keep pace with the ground (`feet()`), and lift when they catch up.
