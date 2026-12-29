@@ -150,6 +150,10 @@ export function racket(map) {
 
 const qa = new Q(), qb = new Q(), qc = new Q(), va = new V(), vb = new V(), vc = new V(), vd = new V(), ve = new V(), mi = new THREE.Matrix4(), ID = new Q(), UP = new V(0, 1, 0), SIDE = new V(1, 0, 0);
 const LEG = /Thigh|Calf|Foot|Toe/;
+// The turn that takes b to a, as an axis times an angle, the short way round.
+const rq = new Q(), rot = (a, b, o) => { rq.copy(b).invert().premultiply(a); const s = rq.w < 0 ? -1 : 1, l = Math.hypot(rq.x, rq.y, rq.z); return l < 1e-7 ? o.set(0, 0, 0) : o.set(rq.x, rq.y, rq.z).multiplyScalar(s * 2 * Math.atan2(l, Math.abs(rq.w)) / l); };
+// Some looping clips end on a copy of their first frame and some do not. Playing one kind as the other skips or repeats a frame on every step.
+function loopLength(c, B) { const K = c.quat, gap = (a, b) => { let d = 0; for (let j = 0; j < B; j++) { let e = 0; for (let n = 0; n < 4; n++) e += K[(a * B + j) * 4 + n] * K[(b * B + j) * 4 + n]; d += 1 - Math.abs(e); } return d; }; return gap(c.n - 1, 0) < 0.05 * (gap(0, 1) + gap(c.n - 2, c.n - 1)) / 2 ? c.n - 1 : c.n; }
 
 export class Figure {
   constructor(D, info, geo, mat, paint, layer = 0) {
@@ -164,38 +168,42 @@ export class Figure {
     this.leg = D.bones.map(n => LEG.test(n));
     // Which way the head and hips point in their own axes, taken from the resting pose where the model faces +z.
     const rest = i => new Q().setFromRotationMatrix(new THREE.Matrix4().extractRotation(new THREE.Matrix4().fromArray(D.bind[i]))); this.headFwd = new V(0, 0, 1).applyQuaternion(rest(J.head).invert());
-    const F = n => new Float32Array(n); this.q = F(B * 4); this.p = F(B * 3); this.oq = F(B * 4); this.op = F(B * 3); this.lq = F(B * 4); this.lp = F(B * 3); this.t1 = F(B * 4); this.t2 = F(B * 3);
+    const F = n => new Float32Array(n); this.q = F(B * 4); this.p = F(B * 3); this.ox = F(B * 3); this.ov = F(B * 3); this.op = F(B * 3); this.ow = F(B * 3); this.kq = F(B * 4); this.kp = F(B * 3); this.bq = F(B * 4); this.bp = F(B * 3); this.lq = F(B * 4); this.lp = F(B * 3); this.t1 = F(B * 4); this.t2 = F(B * 3);
     this.G = Array.from({ length: B }, () => new Q()); this.P = Array.from({ length: B }, () => new V()); this.L = Array.from({ length: B }, () => new Q());
-    this.steps = new Steps(); this.ankle = new V().fromArray(D.bind[J.L.leg[2]], 12).y; this.flat = { L: rest(J.L.leg[2]), R: rest(J.R.leg[2]) }; this.foot = { L: { on: false, at: new V(), rel: new V() }, R: { on: false, at: new V(), rel: new V() } };
+    this.steps = new Steps(); this.ankle = new V().fromArray(D.bind[J.L.leg[2]], 12).y; this.flat = { L: rest(J.L.leg[2]), R: rest(J.R.leg[2]) }; this.foot = { L: { on: false, at: new V(), rel: new V() }, R: { on: false, at: new V(), rel: new V() } }; for (const k of ['fwd', 'left', 'ret', 'wait']) { const c = D.clips[info.clips[k]]; c.loop ??= loopLength(c, B); } this.gait = this.study(D.clips[info.clips.fwd], 'fwd');
     this.reset(); if (layer) this.root.traverse(o => o.layers.set(layer));
   }
-  reset() { this.kLeg = this.kTop = null; this.age = 9; this.dur = 0.2; this.has = false; this.phase = 0; this.yaw = 0; this.yawV = 0; this.lean = { x: 0, z: 0 }; this.look = new V(0, 0, 1); this.lw = 0; this.dip = 0; this.sw = undefined; this.pv = { x: 0, z: 0 }; this.foot.L.on = this.foot.R.on = false; this.foot.L.rel.set(0, 0, 0); this.foot.R.rel.set(0, 0, 0); this.breath = Math.random() * 6; this.light = 0; this.splitAt = -9; this.tall = 0; this.steps.on = false; this.pl = 0; this.ft = null; this.drop = 0; this.stS = this.st = null; this.preW = 0; this.preK = null; this.sT = 9; this.hold = 0; }
+  reset() { this.two = false; this.fade = this.sl = this.hop = this.sink = this.gy = this.gp = this.gw = 0; this.kLeg = this.kTop = null; this.age = 9; this.dur = 0.2; this.has = false; this.phase = 0; this.yaw = 0; this.yawV = 0; this.lean = { x: 0, z: 0 }; this.look = new V(0, 0, 1); this.lw = 0; this.dip = 0; this.sw = undefined; this.pv = { x: 0, z: 0 }; this.foot.L.on = this.foot.R.on = false; this.foot.L.raw = this.foot.R.raw = this.foot.L.out = this.foot.R.out = null; this.foot.L.rel.set(0, 0, 0); this.foot.R.rel.set(0, 0, 0); this.breath = Math.random() * 6; this.light = 0; this.splitAt = -9; this.tall = 0; this.steps.on = false; this.pl = 0; this.ft = null; this.drop = this.dropV = 0; this.stS = this.st = null; this.preW = 0; this.preK = null; this.sT = 9; this.hold = 0; }
   // Swap in the detailed body once it has loaded.
   dress(geo, mats) { [this.mesh.material].flat().forEach(m => m.dispose()); this.mesh.geometry = geo; this.mesh.material = mats; this.rich = true; }
   // Where the soles are now, in court metres.
   soles() { return ['L', 'R'].map((k, n) => { const v = (this.sol ||= [new V(), new V()])[n].setFromMatrixPosition(this.bones[this.J[k].toe].matrixWorld).lerp(va.setFromMatrixPosition(this.bones[this.J[k].leg[2]].matrixWorld), 0.4); v.y = Math.max(0, v.y - 0.05); return v; }); }
   free(scene) { this.freed = true; scene.remove(this.root); [this.mesh.material].flat().forEach(m => m.dispose()); this.mesh.skeleton.dispose(); this.racket.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); }
 
-  // Read a clip at a fractional frame into q and p arrays. A smooth cubic is used between frames so 30 fps motion plays cleanly at 60.
+  // Read a clip at a fractional frame into q and p arrays. A smooth cubic is used between frames so 30 fps motion plays cleanly at 60. Footwork and waiting clips run round without a seam.
   read(c, f, q, p, only = null) {
-    f = clamp(f, 0, c.n - 1); const a = Math.floor(f), b = Math.min(a + 1, c.n - 1), u = f - a, B = this.B, K = c.quat;
+    const L = c.loop, last = c.n - 1; f = L ? ((f % L) + L) % L : clamp(f, 0, last); const a = Math.min(Math.floor(f), last), at = i => L ? ((i % L) + L) % L : clamp(i, 0, last), b = at(a + 1), y = at(a - 1), z = at(a + 2), u = f - a, B = this.B, K = c.quat;
+    const u2 = u * u, u3 = u2 * u, k0 = (-u3 + 2 * u2 - u) / 2, k1 = (3 * u3 - 5 * u2 + 2) / 2, k2 = (-3 * u3 + 4 * u2 + u) / 2, k3 = (u3 - u2) / 2;
     for (let j = 0; j < B; j++) {
-      if (only && !only[j]) continue; const i = (a * B + j) * 4, k = (b * B + j) * 4, o = j * 4;
-      let x = K[i] + (K[k] - K[i]) * u, y = K[i + 1] + (K[k + 1] - K[i + 1]) * u, z = K[i + 2] + (K[k + 2] - K[i + 2]) * u, w = K[i + 3] + (K[k + 3] - K[i + 3]) * u; const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w);
-      q[o] = x * l; q[o + 1] = y * l; q[o + 2] = z * l; q[o + 3] = w * l; if (p) for (let n = 0; n < 3; n++) p[j * 3 + n] = c.off[j * 3 + n];
+      if (only && !only[j]) continue; const i = (a * B + j) * 4, k = (b * B + j) * 4, m = (y * B + j) * 4, n_ = (z * B + j) * 4, o = j * 4, dot = e => K[i] * K[e] + K[i + 1] * K[e + 1] + K[i + 2] * K[e + 2] + K[i + 3] * K[e + 3] < 0 ? -1 : 1, s0 = k0 * dot(m), s2 = k2 * dot(k), s3 = k3 * dot(n_); let l = 0;
+      for (let n = 0; n < 4; n++) { const v = q[o + n] = K[m + n] * s0 + K[i + n] * k1 + K[k + n] * s2 + K[n_ + n] * s3; l += v * v; } l = 1 / Math.sqrt(l); for (let n = 0; n < 4; n++) q[o + n] *= l; if (p) for (let n = 0; n < 3; n++) p[j * 3 + n] = c.off[j * 3 + n];
     }
-    if (p) for (let n = 0; n < 3; n++) { p[n] = c.rootp[a * 3 + n] * (1 - u) + c.rootp[b * 3 + n] * u; p[this.R * 3 + n] = c.rpp[a * 3 + n] * (1 - u) + c.rpp[b * 3 + n] * u; }
+    if (p) for (let n = 0; n < 3; n++) { p[n] = c.rootp[y * 3 + n] * k0 + c.rootp[a * 3 + n] * k1 + c.rootp[b * 3 + n] * k2 + c.rootp[z * 3 + n] * k3; p[this.R * 3 + n] = c.rpp[a * 3 + n] * (1 - u) + c.rpp[b * 3 + n] * u; }
   }
-  // Clip changes keep the body's current position and let the difference fade, so nothing snaps or freezes.
+  // Clip changes keep the body's current position and speed, and let the difference fade, so nothing snaps, stalls or changes pace at the join. bq and bp hold the new motion one frame ago.
   settle(dt, changed, dur) {
-    const B = this.B;
+    const B = this.B, h = Math.max(dt, 1e-4), g = Math.max(this.ldt || h, 1e-4);
     if (changed && this.has) {
-      for (let j = 0; j < B; j++) { qa.fromArray(this.lq, j * 4); qb.fromArray(this.q, j * 4).invert(); qa.multiply(qb); if (qa.w < 0) qa.set(-qa.x, -qa.y, -qa.z, -qa.w); qa.toArray(this.oq, j * 4); for (let n = 0; n < 3; n++) this.op[j * 3 + n] = this.lp[j * 3 + n] - this.p[j * 3 + n]; }
+      for (let j = 0; j < B; j++) {
+        rot(qa.fromArray(this.lq, j * 4), qb.fromArray(this.bq, j * 4), va); rot(qa, qb.fromArray(this.kq, j * 4), vb).divideScalar(g); rot(qa.fromArray(this.q, j * 4), qb.fromArray(this.bq, j * 4), vc).divideScalar(h); vb.sub(vc); if (dt < 0.004 || !this.two) vb.set(0, 0, 0); vb.clampLength(0, 1.6 / dur);
+        va.toArray(this.ox, j * 3); vb.toArray(this.ov, j * 3);
+        for (let n = j * 3; n < j * 3 + 3; n++) { this.op[n] = this.lp[n] - this.bp[n]; this.ow[n] = dt < 0.004 || !this.two ? 0 : clamp((this.lp[n] - this.kp[n]) / g - (this.p[n] - this.bp[n]) / h, -12, 12); }
+      }
       this.age = 0; this.dur = dur;
     }
-    this.age += changed ? 0 : dt; const t = Math.min(1, this.age / this.dur), k = 1 - t * t * t * (10 - 15 * t + 6 * t * t);
-    if (k > 0.001) for (let j = 0; j < B; j++) { qa.copy(ID).slerp(qb.fromArray(this.oq, j * 4), k); qc.fromArray(this.q, j * 4); qa.multiply(qc).toArray(this.q, j * 4); for (let n = 0; n < 3; n++) this.p[j * 3 + n] += this.op[j * 3 + n] * k; }
-    this.lq.set(this.q); this.lp.set(this.p); this.has = true;
+    this.age += dt; const T = this.dur, t = Math.min(1, this.age / T), t3 = t * t * t, k = this.fade = 1 - t3 * (10 - 15 * t + 6 * t * t), v = (t - t3 * (6 - 8 * t + 3 * t * t)) * T;
+    if (t < 1) for (let j = 0; j < B; j++) { const i = j * 3; va.set(this.ox[i] * k + this.ov[i] * v, this.ox[i + 1] * k + this.ov[i + 1] * v, this.ox[i + 2] * k + this.ov[i + 2] * v); const l = va.length(); if (l > 1e-6) qa.setFromAxisAngle(va.multiplyScalar(1 / l), l).multiply(qc.fromArray(this.q, j * 4)).toArray(this.q, j * 4); for (let n = i; n < i + 3; n++) this.p[n] += this.op[n] * k + this.ow[n] * v; }
+    const a = this.kq, b = this.kp; this.kq = this.lq; this.kp = this.lp; this.lq = a; this.lp = b; a.set(this.q); b.set(this.p); this.two = this.has; this.has = true; this.ldt = dt;
   }
   // Skeleton maths in model space.
   fk(from = 0) { const D = this.D; for (let j = from; j < this.B; j++) { const p = D.parent[j]; va.fromArray(this.p, j * 3); if (p < 0) { this.G[j].copy(this.L[j]); this.P[j].copy(va); } else { this.G[j].multiplyQuaternions(this.G[p], this.L[j]); this.P[j].copy(va.applyQuaternion(this.G[p])).add(this.P[p]); } } }
@@ -203,7 +211,7 @@ export class Figure {
   setG(j, g) { const p = this.D.parent[j]; this.L[j].copy(qb.copy(this.G[p]).invert().multiply(g)); this.fk(j); }
   // Bend a two-bone limb so its end reaches a target, keeping the way the knee or elbow points.
   reach([a, b, c], to, w = 1) {
-    const A = this.P[a], Bp = this.P[b], C = this.P[c], l1 = A.distanceTo(Bp), l2 = Bp.distanceTo(C), T = vd.copy(C).lerp(to, w).clone(), d = clamp(A.distanceTo(T), Math.abs(l1 - l2) + 0.05, (l1 + l2) * 0.998);
+    const A = this.P[a], Bp = this.P[b], C = this.P[c], l1 = A.distanceTo(Bp), l2 = Bp.distanceTo(C), T = vd.copy(C).lerp(to, w).clone(), full = l1 + l2, far = A.distanceTo(T) / full, d = Math.max(Math.abs(l1 - l2) + 0.05, full * (far < 0.97 ? far : 1 - 0.03 * Math.exp((0.97 - far) / 0.03))); // a limb straightens softly
     const u = va.copy(A).sub(Bp).normalize().clone(), v = vb.copy(C).sub(Bp).normalize().clone(), now = Math.acos(clamp(u.dot(v), -1, 1)), want = Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1)), ax = vc.crossVectors(u, v); if (ax.lengthSq() < 1e-5) ax.set(1, 0, 0).applyQuaternion(this.G[0]); ax.normalize();
     this.spinG(b, qc.setFromAxisAngle(ax, want - now).clone()); const from = this.P[c].clone().sub(this.P[a]).normalize(), dir = T.sub(this.P[a]).normalize(); this.spinG(a, new Q().setFromUnitVectors(from, dir));
   }
@@ -213,17 +221,25 @@ export class Figure {
   save(o, i) { let n = i; for (let j = 0; j < this.B; j++) { const q = this.L[j]; o[n++] = q.x; o[n++] = q.y; o[n++] = q.z; o[n++] = q.w; } for (const j of [0, this.R]) for (let k = 0; k < 3; k++) o[n++] = this.p[j * 3 + k]; const r = this.root; o[n++] = r.position.x; o[n++] = r.position.y; o[n++] = r.position.z; o[n++] = r.rotation.x; o[n++] = r.rotation.y; o[n++] = r.rotation.z; return n; }
   load(a, b, u) { let n = 0; const m = k => a[k] + (b[k] - a[k]) * u; for (let j = 0; j < this.B; j++) { qa.set(a[n], a[n + 1], a[n + 2], a[n + 3]); qb.set(b[n], b[n + 1], b[n + 2], b[n + 3]); this.bones[j].quaternion.copy(qa.slerp(qb, u)); n += 4; } for (const j of [0, this.R]) { this.bones[j].position.set(m(n), m(n + 1), m(n + 2)); n += 3; } this.root.position.set(m(n), m(n + 1), m(n + 2)); let dy = b[n + 4] - a[n + 4]; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.root.rotation.set(m(n + 3), a[n + 4] + dy * u, m(n + 5)); }
 
+  // The running clip is measured once: where each foot is on average, how fast the ground passes under the standing foot, and at which point of the loop the left foot stands.
+  study(c, k) {
+    const dir = k === 'left' ? [1, 0] : k === 'right' ? [-1, 0] : k === 'back' ? [0, -1] : [0, 1], N = c.loop, H = []; for (let i = 0; i < N; i++) { this.read(c, i, this.q, this.p); for (let j = 0; j < this.B; j++) this.L[j].fromArray(this.q, j * 4); this.fk(); H.push(['L', 'R'].map(s => this.P[this.J[s].leg[2]].clone())); }
+    const mean = [0, 1].map(n => H.reduce((a, h) => a.add(h[n]), new V()).divideScalar(N)); let v = 0, m = 0, x = 0, y = 0;
+    for (let i = 0; i < N; i++) { const a = H[i], b = H[(i + 1) % N], n = a[0].y + b[0].y < a[1].y + b[1].y ? 0 : 1, u = -((b[n].x - a[n].x) * dir[0] + (b[n].z - a[n].z) * dir[1]) * 30 * this.s; if (u > 0.3) { v += u * u; m += u; } const w = 2 * Math.PI * i / N; x += (a[1].y - a[0].y) * Math.cos(w); y += (a[1].y - a[0].y) * Math.sin(w); }
+    return { dir, L: mean[0], R: mean[1], speed: m ? v / m : 1.5, at: Math.atan2(y, x) / (2 * Math.PI) };
+  }
+
   // ---- live motion: choose clips from what the simulated player is doing, then adapt the body to the ball and the ground
   show(p, M, dt, ball) {
-    const D = this.D, c = this.info.clips, t = M.t, side = p.side, f = -side, sp = Math.hypot(p.vx, p.vz), lx = p.vx * f * this.mir, lz = p.vz * f, me = M.p.indexOf(p), clay = M.court.surface === 'clay', root = this.root;
+    const now = M.seen?.(M.p.indexOf(p)) || p, D = this.D, c = this.info.clips, t = now.t ?? M.t, side = p.side, f = -side, sp = Math.hypot(now.vx, now.vz), lx = now.vx * f * this.mir, lz = now.vz * f, me = M.p.indexOf(p), clay = M.court.surface === 'clay', root = this.root;
     const S = p.swing, isGround = !!(S && !S.serve && GROUND.test(S.clip.key)), serving = p.act === 'serve' && M.serving && M.server === me, waitServe = !serving && !S && M.phase === 'serve' && M.server === me, rem = S && !S.serve ? S.hitT - t : -9;
     // Footwork: a turned run to cover ground, shuffles and small steps (footwork.js) for everything else.
     const ang = Math.atan2(lx, lz), was = this.kLeg, slide = p.slide > 0, rally_ = M.phase === 'rally', P = p.plan, mineNow = rally_ && M.last !== me;
-    const goal = mineNow && P ? P : rally_ && !mineNow ? p.home : null, far = goal ? Math.hypot(goal.x - p.x, goal.z - p.z) : sp > 2.8 ? 9 : 0;
+    const goal = mineNow && P ? P : rally_ && !mineNow ? p.home : null, far = goal ? Math.hypot(goal.x - now.x, goal.z - now.z) : sp > 2.8 ? 9 : 0;
     // Run when there is ground to cover, shuffle the last metre and a half. Straight back is done side on.
     let run = was === 'run'; if (sp > (run ? 1.9 : 2.3) && far > (run ? 0.9 : 2.1) || sp > 3.7) run = true; else if (sp < 1.7 || far < 0.9) run = false; if (M.phase === 'dead' && sp < 3) run = false;
     const back = Math.abs(ang) > 1.95 && sp > 1.2 && !(sp > (this.kLeg === 'run' ? 2.6 : 3.2)); if (back) run = false; if (run !== (was === 'run') && this.hold > 0) run = !run; if (run !== (was === 'run')) this.hold = 0.18; this.hold = (this.hold || 0) - dt;
-    const mv = run ? 'run' : 'step', clip = D.clips[c.fwd], rate = clamp(sp / 4.7, 0.62, 1.45); this.phase = (this.phase + dt * 30 * rate) % (clip.n - 1);
+    const mv = run ? 'run' : 'step', clip = D.clips[c.fwd], gait = this.gait, rate = clamp(0.5 + 0.5 * sp / gait.speed, 0.7, 1.4), turns = dt * 30 * rate; this.phase = (this.phase + turns) % clip.loop;
     // Too late to stop for this ball: it is hit in full stride, and the legs keep running through the stroke.
     if (S && !S.serve && rem < 0.36 && rem > 0.2) this.through = !slide && sp > 3.2 && far > sp * rem * 0.8 + 0.12; else if (!S || rem > 0.36) this.through = false; const thru = S && this.through && !slide && sp > 2;
     // How much of the legs belongs to running. It hands over to the set-up steps a third of a second before contact.
@@ -237,24 +253,28 @@ export class Figure {
     else if (M.phase === 'dead' && p.act === 'cheer' && p.cheer && M.phaseT > 0.35 && sp < 0.6) { top = c.cheer; fr = Math.min((M.phaseT - 0.35) * 30, D.clips[top].n - 1); fade = 0.35; }
     else if (this.lw > 0.5) { top = c.fwd; fr = this.phase; fade = 0.24; }
     else {
-      top = M.phase === 'dead' ? c.wait : c.ret; const k = D.clips[top], n = k.n - 1; this.idle ??= 0; if (this.idle > n) this.idle = 0;
-      this.idle = (this.idle + dt * 30) % n;
+      top = M.phase === 'dead' ? c.wait : c.ret; const n = D.clips[top].loop; this.idle = ((this.idle || 0) + dt * 30) % n;
       fr = this.idle; fade = 0.3;
     }
     // Between shots of a rally the player waits taller, chest up and racket in front. The deep crouch is for returning serve.
     const rally = M.phase === 'rally' && top === c.ret; this.tall += clamp((rally ? 1 : 0) - this.tall, -dt * 6, dt * 6);
-    const changed = top !== this.kTop; this.read(D.clips[top], fr, this.q, this.p);
-    if (rally) { this.read(D.clips[c.left], 0, this.t1, this.t2); for (let j = 1; j < this.B; j++) if (!this.leg[j]) qa.fromArray(this.q, j * 4).slerp(qb.fromArray(this.t1, j * 4), 0.7).toArray(this.q, j * 4); }
-    if (this.lw > 0.01) { this.read(clip, this.phase, this.t1, this.t2, null); for (let j = 0; j < this.B; j++) if (this.leg[j]) { qa.fromArray(this.q, j * 4).slerp(qb.fromArray(this.t1, j * 4), lw).toArray(this.q, j * 4); } for (let n = 0; n < 3; n++) this.p[n] += (this.t2[n] - this.p[n]) * lw * (S || top !== c.fwd ? 0.8 : 1); }
-    this.ready(p, M, dt, S, mineNow);
+    const changed = top !== this.kTop, legsOnly = top === c.fwd, arms = this.ready(p, M, dt, S, mineNow);
+    const mix = (back, q, p) => { // the wanted pose now, or one frame ago
+      this.read(D.clips[top], fr - (legsOnly ? (back ? turns : 0) : back * 30 * (S && S.half ? BLOCK : 1)), q, p);
+      if (rally && this.tall > 0) { this.read(D.clips[c.left], 0, this.t1, this.t2); for (let j = 1; j < this.B; j++) if (!this.leg[j]) qa.fromArray(q, j * 4).slerp(qb.fromArray(this.t1, j * 4), 0.7 * smooth(0, 1, this.tall)).toArray(q, j * 4); }
+      if (this.lw > 0.01) { this.read(clip, this.phase - (back ? turns : 0), this.t1, this.t2, null); for (let j = 0; j < this.B; j++) if (this.leg[j]) qa.fromArray(q, j * 4).slerp(qb.fromArray(this.t1, j * 4), lw).toArray(q, j * 4); for (let n = 0; n < 3; n++) p[n] += (this.t2[n] - p[n]) * lw * (S || !legsOnly ? 0.8 : 1); }
+      if (arms) this.prepare(arms, q, p);
+    };
+    if (changed) mix(dt, this.bq, this.bp); mix(0, this.q, this.p);
     this.kTop = top; this.kLeg = mv; this.settle(dt, changed, fade);
     // Turn the hips into the run. The chest stays half way, ready to hit.
     const turn = (serving || waitServe ? 0 : run ? clamp(ang, -2.3, 2.3) * smooth(1.2, 3.4, sp) : M.phase === 'dead' && sp > 0.5 ? ang * smooth(0.4, 1.1, sp) : back ? clamp(ang - Math.sign(ang) * Math.PI / 2, -1.25, 1.25) * smooth(1.2, 2.6, sp) : 0) * (S ? (thru ? 0.55 : rem > 0 ? smooth(0.14, 0.42, rem) : smooth(0.25, 0.5, -rem)) : 1);
-    { const k = S && rem > 0 && rem < 0.4 ? 13.5 : 8.5, a = (turn - this.yaw) * k * k - this.yawV * 2.1 * k; this.yawV += a * dt; this.yaw += this.yawV * dt; if (S && !thru && rem < 0.12 && rem > -0.1) { this.yaw *= Math.exp(-dt * 18); this.yawV *= 0.85; } }
+    { const k = S && rem > 0 && rem < 0.4 ? 13.5 : 8.5, a = (turn - this.yaw) * k * k - this.yawV * 2.1 * k; this.yawV += a * dt; this.yaw += this.yawV * dt; if (S && !thru && rem < 0.12 && rem > -0.1) { this.yaw *= Math.exp(-dt * 18); this.yawV *= Math.exp(-dt * 10); } }
     // Lean with acceleration, from the ground up.
-    const acx = dt > 0 ? (p.vx - this.pv.x) / dt : 0, acz = dt > 0 ? (p.vz - this.pv.z) / dt : 0; this.pv.x = p.vx; this.pv.z = p.vz; const kl = 1 - Math.exp(-dt * 7), still = S && Math.abs(rem) < 0.16 ? 0.4 : 1;
-    this.lean.x += (clamp(acx * 0.017 + p.vx * 0.008, -0.2, 0.2) * still - this.lean.x) * kl; this.lean.z += (clamp(acz * 0.017 + p.vz * 0.008, -0.2, 0.2) * still - this.lean.z) * kl;
-    root.position.set(p.x, 0, p.z); const face = (side > 0 ? Math.PI : 0) + this.yaw * this.mir, cy = Math.cos(face), sy = Math.sin(face);
+    const acx = dt > 0 ? (now.vx - this.pv.x) / dt : 0, acz = dt > 0 ? (now.vz - this.pv.z) / dt : 0; this.pv.x = now.vx; this.pv.z = now.vz; const kl = 1 - Math.exp(-dt * 7), still = S && Math.abs(rem) < 0.16 ? 0.4 : 1;
+    this.lean.x += (clamp(acx * 0.017 + now.vx * 0.008, -0.2, 0.2) * still - this.lean.x) * kl; this.lean.z += (clamp(acz * 0.017 + now.vz * 0.008, -0.2, 0.2) * still - this.lean.z) * kl;
+    this.sl += clamp((slide ? isGround ? 0.1 : 0.05 : 0) - this.sl, -dt * 0.6, dt * 0.9); const yaw = this.yaw;
+    root.position.set(now.x, 0, now.z); const face = (side > 0 ? Math.PI : 0) + yaw * this.mir, cy = Math.cos(face), sy = Math.sin(face);
     root.rotation.set((this.lean.z * cy + this.lean.x * sy), face, -(this.lean.x * cy - this.lean.z * sy)); root.updateMatrix(); root.matrixWorld.copy(root.matrix); mi.copy(root.matrix).invert();
     for (let j = 0; j < this.B; j++) this.L[j].fromArray(this.q, j * 4);
     // Split step: load the knees, leave the ground just before the opponent's contact, land wide and low just after it, then push off.
@@ -268,39 +288,43 @@ export class Figure {
     const wide = live && free ? smooth(-0.13, 0.05, sT) * smooth(0.55, 0.3, sT) : 0;
     const mine = rally_ && M.last !== me, loading = p.stroke && p.set > 0.12, feetOn = !live || slide || serving || S && !free ? 0 : mine ? (loading ? 0.3 : 1) : M.phase === 'serve' ? 0.6 : 0.8;
     this.light += clamp(feetOn - this.light, -dt * 7, dt * 5); const lightly = this.light * (1 - lw), sway = Math.sin(this.breath * 5.2);
-    if (serving && M.serving.t > 0.15 && M.serving.t < 0.72) sink += Math.sin((M.serving.t - 0.15) / 0.57 * Math.PI) * 0.065; if (slide) sink += isGround ? 0.1 : 0.05; if (sp < 0.5 && !S) sink += Math.sin(this.breath * 2.1) * 0.006 + lightly * 0.012 * (1 + Math.sin(this.breath * 10.4));
+    if (serving && M.serving.t > 0.15 && M.serving.t < 0.72) sink += Math.sin((M.serving.t - 0.15) / 0.57 * Math.PI) * 0.065; sink += this.sl; if (sp < 0.5 && !S) sink += Math.sin(this.breath * 2.1) * 0.006 + lightly * 0.012 * (1 + Math.sin(this.breath * 10.4));
+    this.hop += clamp(hop - this.hop, -dt * 1.9, dt * 1.9); hop = this.hop; this.sink += clamp(sink - this.sink, -dt * 1.6, dt * 1.6); sink = this.sink; // never faster than legs can move the body
     // Contact: move the hips, then the arm, so the strings meet the real ball.
     let w = 0; this.fk(); const off = ve.set(0, 0, 0).clone();
     if (S && S.at && !S.serve) {
       w = rem > 0 ? smooth(0.3, 0, rem) : smooth(0.26, 0, -rem);
-      off.set(S.at.x - (S.hx ?? p.x) - S.clip.ox, S.at.y - S.clip.oy, S.at.z - (S.hz ?? p.z) - S.clip.oz); if (off.length() > 1.2) off.setLength(1.2);
+      off.set(S.at.x - (S.hx ?? now.x) - S.clip.ox, S.at.y - S.clip.oy, S.at.z - (S.hz ?? now.z) - S.clip.oz); if (off.length() > 1.2) off.setLength(1.2);
       if (S.half && rem < 0) { w = smooth(0.5, 0.1, -rem); off.y += Math.min(0.75, -rem * 3); } // lift through a half volley, so the racket clears the ground
       off.set(off.x * f * this.mir, off.y, off.z * f).divideScalar(this.s); // model units, before the body turn
-      if (this.yaw) off.applyAxisAngle(UP, -this.yaw);
+      if (yaw) off.applyAxisAngle(UP, -yaw);
     }
     const m = 1 / this.s, drop = clamp(off.y * (S && S.half ? 0.85 : 0.6), (S && S.half ? -0.5 : -0.4) * m, 0.14 * m), jump = Math.max(0, off.y - 0.32 * m) * 0.7; const hips = va.set(off.x * 0.45, drop, off.z * 0.45).multiplyScalar(w).clone(); hips.y += (hop - sink + 0.09 * this.tall * (1 - lw)) * m; hips.x -= sway * 0.018 * lightly * m;
     // Feet are measured before the hips move, so they stay put while the body goes down.
     const feet = {}, ax = { fx: Math.sin(face), fz: Math.cos(face), lx: Math.cos(face) * this.mir, lz: -Math.sin(face) * this.mir }, spot_ = (x, z, q) => ({ x: q.x + (ax.lx * x + ax.fx * z) * this.s, z: q.z + (ax.lz * x + ax.fz * z) * this.s });
+    const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), gx = sp > 0.1 ? (lx * cy_ - lz * sy_) / sp : gait.dir[0], gz = sp > 0.1 ? (lx * sy_ + lz * cy_) / sp : gait.dir[1], long = clamp(sp / (gait.speed * rate), 0.45, 1.45);
     // The stance is chosen once for each ground stroke, from how the player is getting there.
     if (S && isGround && !S.half && rem > 0 && this.stS !== S) { this.stS = S; this.st = this.pickStance(p, S, rem, ax); }
     const st = S && isGround && this.stS === S && !thru ? this.st : null, K = st ? rem > 0 ? smooth(0.5, 0.2, rem) : smooth(0.6, 0.3, -rem) : 0;
     for (const k of ['L', 'R']) { const leg = this.J[k].leg, F = feet[k] = { a: this.P[leg[2]].clone(), g: this.G[leg[2]].clone(), toe: this.P[this.J[k].toe].y, up: 0, pitch: 0 };
+      // Running steps are stretched and turned to cover exactly the ground the body covers.
+      if (lw > 0.01) { const o = lw * ((F.a.x - gait[k].x) * gait.dir[0] + (F.a.z - gait[k].z) * gait.dir[1]); F.a.x += o * (gx * long - gait.dir[0]); F.a.z += o * (gz * long - gait.dir[1]); }
       if (st && K > 0) { const x = F.a.x - st.cx, z = F.a.z - st.cz, a = -st.turn * K, k_ = 1 + (st.size - 1) * K; F.a.x = st.cx + (x * Math.cos(a) + z * Math.sin(a)) * k_; F.a.z = st.cz + (z * Math.cos(a) - x * Math.sin(a)) * k_; F.g.premultiply(qa.setFromAxisAngle(UP, a * 0.7)); } }
     // Steps own the feet except while running, serving, and through the hit itself.
     const T = this.steps, own = thru || serving || waitServe || (S && S.serve && rem > -0.42) || (S && !S.serve && !(rem > 0.03 || rem < -0.34) && !slide) ? 0 : S && !isGround && rem > -0.34 ? 0 : 1, pw = own * (this.lw > 0.55 ? 0 : 1);
     this.pl = clamp((this.pl ?? 0) + (pw ? dt * 9 : -dt * 9), 0, 1); if (S && rem <= 0.03 && rem > -0.1 && !slide) this.pl = Math.min(this.pl, smooth(-0.1, 0.03, rem));
     if (!pw && this.pl < 0.5 || !this.ft) T.on = false; else if (pw && !T.on) T.take(this.ft.L, this.ft.R);
     if (T.on) {
-      const go_ = Math.max(0, S ? rem : 0) * 0.75, run_ = sp * go_, q = P && far < run_ ? { x: P.x, z: P.z } : { x: p.x + p.vx * go_, z: p.z + p.vz * go_ }, set = st && (rem > 0 || slide) ? { first: st.first } : null; if (set) for (const k of ['L', 'R']) set[k] = spot_(st[k].x, st[k].z, slide ? p : q);
-      T.tick(dt, { x: p.x, z: p.z, vx: p.vx, vz: p.vz, ...ax, w: M.phase === 'dead' && sp > 0.5 ? 0.11 : 0.29 + 0.22 * wide, mode: M.phase === 'dead' && sp > 0.5 ? 'walk' : mine && P && far < 0.9 ? 'adjust' : 'shuffle', light: lightly, hop: hopNow, hopSide: Math.sin(this.breath * 7), stance: set, left: S ? rem : 9, skid: slide && !!set, land: f => this.onStep?.(f.x, f.z, sp) });
+      const go_ = Math.max(0, S ? rem : 0) * 0.75, run_ = sp * go_, q = P && far < run_ ? { x: P.x, z: P.z } : { x: now.x + now.vx * go_, z: now.z + now.vz * go_ }, set = st && (rem > 0 || slide) ? { first: st.first } : null; if (set) for (const k of ['L', 'R']) set[k] = spot_(st[k].x, st[k].z, slide ? now : q);
+      T.tick(dt, { x: now.x, z: now.z, vx: now.vx, vz: now.vz, ...ax, w: M.phase === 'dead' && sp > 0.5 ? 0.11 : 0.29 + 0.22 * wide, mode: M.phase === 'dead' && sp > 0.5 ? 'walk' : mine && P && far < 0.9 ? 'adjust' : 'shuffle', light: lightly, hop: hopNow, hopSide: Math.sin(this.breath * 7), stance: set, left: S ? rem : 9, skid: slide && !!set, land: f => this.onStep?.(f.x, f.z, sp) });
     }
     this.p[0] += hips.x; this.p[1] += hips.y + jump * w; this.p[2] += hips.z; this.fk();
     if (st && K > 0 && Math.abs(st.turn) > 0.05) { const a = -st.turn * 0.4 * K * (rem > 0 ? smooth(0.34, 0.05, rem) : 1); this.spinG(0, new Q().setFromAxisAngle(UP, a)); this.spinG(this.J.sp[0], new Q().setFromAxisAngle(UP, -a)); } // hips follow the feet part of the way, the chest and the swing do not
     const lift = (hop * m + jump * w);
     // Chest and head.
-    const tw = -this.yaw * (S ? 0.92 : 0.55); if (Math.abs(tw) > 0.01) for (const j of this.J.sp) this.spinG(j, new Q().setFromAxisAngle(UP, clamp(tw, -1.5, 1.5) / 3));
+    this.tk = (this.tk ?? 0.55) + clamp((S ? 0.92 : 0.55) - (this.tk ?? 0.55), -dt * 2.5, dt * 2.5); const tw = -yaw * this.tk; if (Math.abs(tw) > 0.01) for (const j of this.J.sp) this.spinG(j, new Q().setFromAxisAngle(UP, clamp(tw, -1.5, 1.5) / 3));
     if (w > 0.001) this.arm(off, w, hips, jump * w);
-    if (ball && !serving) this.gaze(ball, dt, M.phase === 'dead' ? 0.35 : 0.85);
+    this.gw += clamp((ball && !serving ? (M.phase === 'dead' ? 0.35 : 0.85) : 0) - this.gw, -dt * 3.5, dt * 3.5); if (ball) (this.eye ||= new V()).copy(ball); if (this.gw > 0 && this.eye) this.gaze(this.eye, dt, this.gw);
     this.feet(feet, dt, { lift, free: serving || (S && S.serve) || jump * w > 0.3, sp, hop });
     this.apply();
     this.dust = slide && clay;
@@ -320,18 +344,21 @@ export class Figure {
   }
   gaze(ball, dt, w) {
     const J = this.J, to = va.set(ball.x, ball.y, ball.z).applyMatrix4(mi).sub(this.P[J.head]).normalize(); this.look.lerp(to, 1 - Math.exp(-dt * 11)); if (this.look.lengthSq() < 0.01) this.look.copy(to);
-    for (const [j, k] of [[J.neck, 0.4], [J.head, 0.75]]) {
-      const now = vb.copy(this.headFwd).applyQuaternion(this.G[J.head]).normalize(), dir = vc.copy(this.look).normalize(), a = Math.atan2(now.x, now.z), b = Math.atan2(dir.x, dir.z); let dy = Math.atan2(Math.sin(b - a), Math.cos(b - a)); dy = clamp(dy, -0.95, 0.95); const dp = clamp(Math.asin(clamp(dir.y, -1, 1)) - Math.asin(clamp(now.y, -1, 1)), -0.5, 0.55);
-      const r = new Q().setFromAxisAngle(UP, dy * k * w), right = new V(-Math.cos(a), 0, Math.sin(a)); r.multiply(new Q().setFromAxisAngle(right, dp * k * w)); this.spinG(j, r);
-    }
+    const aim = () => { const now = vb.copy(this.headFwd).applyQuaternion(this.G[J.head]).normalize(), dir = vc.copy(this.look).normalize(), a = Math.atan2(now.x, now.z), b = Math.atan2(dir.x, dir.z), dy = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return [a, dy, Math.asin(clamp(dir.y, -1, 1)) - Math.asin(clamp(now.y, -1, 1))]; };
+    // A ball passing behind the player is let go, not followed round the other way.
+    { const [, dy, dp] = aim(), k = 1 - Math.exp(-dt * 13); this.gy += (clamp(dy, -0.95, 0.95) * smooth(2.8, 1.7, Math.abs(dy)) - this.gy) * k; this.gp += (clamp(dp, -0.5, 0.55) - this.gp) * k; }
+    for (const [j, k] of [[J.neck, 0.35], [J.head, 0.5]]) { const [a] = aim(), r = new Q().setFromAxisAngle(UP, this.gy * k * w), right = new V(-Math.cos(a), 0, Math.sin(a)); r.multiply(new Q().setFromAxisAngle(right, this.gp * k * w)); this.spinG(j, r); }
   }
   // Early preparation: once the player knows the stroke, the shoulders turn and the racket goes back while the legs still run.
   ready(p, M, dt, S, mine) {
     const P = p.plan, key = !S && mine && P && P.c && !P.kind ? P.c.key : null, left = P ? P.t - M.t : 9; if (key && key !== this.preK) { this.preK = key; this.preW = Math.min(this.preW || 0, 0.15); }
-    this.preW = clamp((this.preW || 0) + (key && left < 1.25 ? dt * 4 : -dt * 6), 0, 0.72); if (S || !this.preK || this.preW < 0.01) { if (S) this.preW = 0; return; }
-    const c = this.D.clips[this.preK]; if (!c) return; const hit = Math.round((c.info || [0])[0]); this.read(c, Math.max(0, hit - 24), this.t1, this.t2); const k = this.preW * this.preW * (3 - 2 * this.preW);
-    for (let j = 1; j < this.B; j++) if (!this.leg[j] && j !== 1) qa.fromArray(this.q, j * 4).slerp(qb.fromArray(this.t1, j * 4), k).toArray(this.q, j * 4);
-    for (let n = 0; n < 3; n++) this.p[this.R * 3 + n] += (this.t2[this.R * 3 + n] - this.p[this.R * 3 + n]) * k;
+    this.preW = clamp((this.preW || 0) + (key && left < 1.25 ? dt * 4 : -dt * 6), 0, 0.72); if (S || !this.preK || this.preW < 0.01) { if (S) this.preW = 0; return null; }
+    const c = this.D.clips[this.preK]; return c ? { c, f: Math.max(0, Math.round((c.info || [0])[0]) - 24), k: this.preW * this.preW * (3 - 2 * this.preW) } : null;
+  }
+  prepare({ c, f, k }, q, p) {
+    this.read(c, f, this.t1, this.t2);
+    for (let j = 1; j < this.B; j++) if (!this.leg[j] && j !== 1) qa.fromArray(q, j * 4).slerp(qb.fromArray(this.t1, j * 4), k).toArray(q, j * 4);
+    for (let n = 0; n < 3; n++) p[this.R * 3 + n] += (this.t2[this.R * 3 + n] - p[this.R * 3 + n]) * k;
   }
   // Where the feet will be at contact: the stroke's own spots, turned to an open, neutral or closed stance.
   pickStance(p, S, rem, ax) {
@@ -347,19 +374,24 @@ export class Figure {
   feet(F, dt, o) {
     const s = this.s, mw = this.root.matrixWorld, T = this.steps, pl = T.on ? this.pl * this.pl * (3 - 2 * this.pl) : 0, to_ = {}; this.ft ||= { L: { x: 0, z: 0, h: 0 }, R: { x: 0, z: 0, h: 0 } };
     for (const k of ['L', 'R']) {
-      const st = this.foot[k], a = F[k].a, low = F[k].toe * s < 0.075 && a.y * s < 0.17, at = va.copy(a).applyMatrix4(mw).clone(), base = this.ankle * s; at.y = a.y * s;
-      const go = Math.hypot(st.at.x - at.x, st.at.z - at.z);
-      if (pl > 0.5) { st.on = false; st.rel.set(this.ft[k].x - at.x, 0, this.ft[k].z - at.z); if (st.rel.length() > 0.5) st.rel.setLength(0.5); }
-      else { if (st.on && (!low || o.free || go > (o.sp > 2.8 ? 0.34 : 0.26))) { st.on = false; st.rel.set(st.at.x - at.x, 0, st.at.z - at.z); }
-        else if (!st.on && low && !o.free && (st.rel.lengthSq() < 0.0025 || o.sp < 2)) { st.on = true; st.at.copy(at); st.at.x += st.rel.x; st.at.z += st.rel.z; } }
-      if (st.on) { at.x = st.at.x; at.z = st.at.z; } else { if (pl <= 0.5) st.rel.multiplyScalar(Math.exp(-dt * 13)); at.x += st.rel.x; at.z += st.rel.z; }
-      at.y = Math.max(at.y, 0.085) + o.lift * s; const g = F[k].g.clone();
+      const st = this.foot[k], a = F[k].a, low = F[k].toe * s < 0.075 && a.y * s < 0.17, at = va.copy(a).applyMatrix4(mw).clone(), base = this.ankle * s; at.y = Math.max(a.y * s, 0.085) + o.lift * s;
+      // Whenever a foot changes hands (planted, running, stepping) it keeps its place, height, angle and speed, and the difference fades.
+      const raw = (st.raw ||= at.clone()), rv = vc.copy(at).sub(raw).divideScalar(Math.max(dt, 1e-3)).clone(), go = Math.hypot(st.at.x - at.x, st.at.z - at.z), g = F[k].g.clone(); raw.copy(at); if (dt < 0.004 || rv.length() > 14) rv.set(0, 0, 0);
+      const let_go = () => { st.on = false; st.rel.copy(st.out).sub(at).addScaledVector(st.ov, dt); if (st.rel.length() > 0.7) st.rel.setLength(0.7); st.vel.copy(st.ov).sub(rv); if (st.vel.length() > 9) st.vel.setLength(9); st.turn.copy(st.og).multiply(qa.copy(g).invert()); if (st.turn.w < 0) st.turn.set(-st.turn.x, -st.turn.y, -st.turn.z, -st.turn.w); st.tw = 1; };
+      if (!st.out) { Object.assign(st, { out: at.clone(), ov: new V(), og: g.clone(), vel: new V(), turn: new Q(), tw: 0, own: false }); }
+      if (st.own && pl === 0) let_go();
+      else if (st.on && (!low || o.free || pl > 0.5 || go > (o.sp > 2.8 ? 0.34 : 0.26))) let_go();
+      else if (!st.on && pl === 0 && low && !o.free && (st.rel.lengthSq() < 0.0025 || o.sp < 2)) { st.on = true; st.at.copy(at).add(st.rel); }
+      st.own = pl > 0;
+      if (st.on) { at.x = st.at.x; at.z = st.at.z; st.rel.set(0, st.rel.y * Math.exp(-dt * 20), 0); at.y += st.rel.y; } else { const K = 17; va.copy(st.rel).multiplyScalar(-K * K).addScaledVector(st.vel, -2 * K); st.vel.addScaledVector(va, dt); st.rel.addScaledVector(st.vel, dt); at.add(st.rel); at.y = Math.max(at.y, 0.085); }
+      if (st.tw > 0.01) { st.tw *= Math.exp(-dt * 12); g.premultiply(qa.copy(ID).slerp(st.turn, st.tw)); }
       if (pl > 0) { const q = T[k], y = base + q.h + Math.sin(q.pitch) * 0.13; at.x += (q.x - at.x) * pl; at.z += (q.z - at.z) * pl; at.y += (y - at.y) * pl; const w = qc.setFromAxisAngle(UP, (k === 'L' ? 1 : -1) * 0.3).multiply(qb.setFromAxisAngle(SIDE, q.pitch)).multiply(this.flat[k]); g.slerp(w, pl); }
+      if (dt >= 0.004) st.ov.copy(at).sub(st.out).divideScalar(dt); if (st.ov.length() > 9) st.ov.setLength(9); st.out.copy(at); st.og.copy(g);
       Object.assign(this.ft[k], { x: at.x, z: at.z, h: Math.max(0, at.y - base) }); to_[k] = { p: vb.copy(at).applyMatrix4(mi).clone(), g };
     }
     // Lower the hips until both feet can be reached with the knees still bent: a wide stance is a low stance.
-    let need = 0; for (const k of ['L', 'R']) { const leg = this.J[k].leg, h = this.P[leg[0]], q = to_[k].p, len = (this.P[leg[0]].distanceTo(this.P[leg[1]]) + this.P[leg[1]].distanceTo(this.P[leg[2]])) * (pl > 0.5 ? 0.975 : 0.992), d2 = (h.x - q.x) ** 2 + (h.z - q.z) ** 2; need = Math.max(need, h.y - q.y - Math.sqrt(Math.max(4, len * len - d2))); }
-    this.drop = (this.drop || 0) + (need - (this.drop || 0)) * (1 - Math.exp(-dt * (need > (this.drop || 0) ? 30 : 9))); if (this.drop > 0.01) { this.p[1] -= Math.min(this.drop, 3.2); this.fk(); }
+    let need = 0; for (const k of ['L', 'R']) { const leg = this.J[k].leg, h = this.P[leg[0]], q = to_[k].p, len = (this.P[leg[0]].distanceTo(this.P[leg[1]]) + this.P[leg[1]].distanceTo(this.P[leg[2]])) * (0.992 - 0.017 * pl), d2 = (h.x - q.x) ** 2 + (h.z - q.z) ** 2; need = Math.max(need, h.y - q.y - Math.sqrt(Math.max(4, len * len - d2))); }
+{ const K = need > this.drop ? 24 : 11; this.dropV += ((need - this.drop) * K * K - 2 * K * this.dropV) * dt; this.drop = Math.max(0, this.drop + this.dropV * dt); if (!this.drop) this.dropV = 0; } if (this.drop > 0.01) { this.p[1] -= Math.min(this.drop, 3.2); this.fk(); }
     for (const k of ['L', 'R']) { const leg = this.J[k].leg; this.reach(leg, to_[k].p); this.setG(leg[2], to_[k].g); }
   }
   handWorld(out) { this.root.updateMatrixWorld(); return this.bones[this.J.lh].getWorldPosition(out); }
