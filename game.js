@@ -38,7 +38,7 @@ function parse(b) {
 
 // ---- scene
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), alpha: true, antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.12; renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.12; renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 2, 0.3, 320), V3 = THREE.Vector3;
 let arena = null; const dust = new Dust(scene);
 const felt = (() => {
@@ -128,7 +128,7 @@ let court = null;
 
 // ---- picture quality: starts high and steps down by itself if the phone can't keep up
 const Q = [{ dpr: 1.2, sh: 1024, fans: 0.45 }, { dpr: 1.6, sh: 1536, fans: 0.75 }, { dpr: 2, sh: 2560, fans: 1 }]; let ql = 2, slow = 0, seen = 0;
-function quality(l) { ql = l; const q = Q[l]; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.dpr)); renderer.setSize(innerWidth, innerHeight, false); if (arena) { arena.thin(q.fans); const s = arena.lights.sun.shadow; if (s.mapSize.x !== q.sh) { s.mapSize.set(q.sh, q.sh); s.map?.dispose(); s.map = null; } } }
+function quality(l) { ql = l; const q = Q[l]; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.dpr)); renderer.setSize(innerWidth, innerHeight, false); if (arena) { arena.thin(q.fans); const all = arena.suns || [arena.lights.sun], size = all.length > 1 ? q.sh / 2 : q.sh; all.forEach((l, i) => { const s = l.shadow; s.soft ??= s.radius; if (arena.suns) { l.castShadow = i === 0 || ql > 0; s.radius = s.soft * size / 1024; } if (s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; } }); } }
 function watchSpeed(dt) { if (cfg.gq !== 'auto' || walking || dt <= 0 || dt > 0.2) return; seen++; slow += dt; if (seen >= 100) { const a = slow / seen; if (a > 0.0205 && ql > 0) quality(ql - 1); seen = 0; slow = 0; } }
 function layout() { quality(ql); for (const c of [cam, mcam]) { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); } }
 addEventListener('resize', layout);
@@ -397,7 +397,7 @@ function frame(dt) {
     if (M && !M.practice) { const bars = $('board').querySelectorAll('.stam'); bars.forEach((b, i) => { const st = Math.max(0, Math.min(1, M.p[i]?.stam ?? 1)); b.style.setProperty('--s', Math.round(st * 100) + '%'); b.className = 'stam' + (st < 0.62 ? ' low' : st < 0.8 ? ' mid' : ''); }); }
     if (callT > 0 && (callT -= dt) <= 0) $('call').classList.remove('on'); if (spT > 0 && (spT -= dt) <= 0) $('speed').classList.remove('on'); if (hawkT > 0 && (hawkT -= dt) <= 0) $('hawk').hidden = true;
   } else if (figs.length && !$('menu').hidden) { showcase(dt); const t = arena ? arena.t * 0.05 : 0; if (arena?.photo) photoShot(1, 0, 1, 0, dt); else { eye.set(Math.sin(t) * 9, 5.2 + Math.sin(t * 0.7) * 0.8, 16.5); at.set(Math.sin(t) * -2, 2.6, -8); shot(eye, at, innerWidth < innerHeight ? 62 : 40, dt, 2); } }
-  if (!arena || !running && $('menu').hidden) return; const menu_ = !$('menu').hidden; arena.tick(dt, menu_ ? null : ball.position, cam); dust.m.uniforms.px.value = (arena.photo ? lens.h : innerHeight) * renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); if (window.__quiet) return;
+  if (!arena || !running && $('menu').hidden) return; const menu_ = !$('menu').hidden; arena.tick(dt, menu_ ? null : ball.position, cam); dust.m.uniforms.px.value = (arena.photo ? lens.h : innerHeight) * renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); if (window.__quiet) return; if (arena.photo && !menu_) { figs.forEach(f => f.root.updateMatrixWorld(true)); arena.ground(figs); }
   renderer.shadowMap.autoUpdate = !menu_; if (menu_ && !renderer.shadowMap.once) { renderer.shadowMap.once = true; renderer.shadowMap.needsUpdate = true; } if (!menu_) renderer.shadowMap.once = false;
   renderer.clear(); renderer.render(scene, cam); if (menu_) { renderer.clearDepth(); renderer.render(scene, mcam); }
 }

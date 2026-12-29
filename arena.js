@@ -261,6 +261,17 @@ export function photoStage(c, img) {
 
 // ---- photo courts: the broadcast picture stays behind, and only the net, lines, shadows and marks are drawn over it.
 // The picture was taken from one place, so the camera can zoom and pan across it but not move round the court.
+// Light read off each court photo: where the shadows of the chair, the umpire and the ball kids fall, how long and how soft they are.
+// sun = [direction, strength, how dark its shadow is, how soft]. Floodlit courts have several, so players throw a few faint shadows, as on television.
+const PHOTO = {
+  '01': { suns: [[[-5, 20, 9], 1.7, 0.42, 5]], hemi: 2.1, env: 0.75, dark: 0.5 }, // thin cloud over Paris
+  '02': { suns: [[[21, 11, 1.5], 3.1, 1, 1.8]], hemi: 1.35, env: 0.6, dark: 0.5 }, // late sun from the right
+  '03': { suns: [[[-15, 21, 12], 1.35, 0.5, 2.6], [[16, 21, 10], 1.15, 0.42, 2.6], [[-3, 22, -16], 1.1, 0.34, 3]], hemi: 1.1, env: 0.5, dark: 0.62 },
+  '04': { suns: [[[17, 14, 2], 2.9, 0.9, 2.2]], hemi: 1.4, env: 0.6, dark: 0.46 },
+  '06': { suns: [[[-15, 17, -3], 3.3, 1, 1.5]], hemi: 1.15, env: 0.6, dark: 0.55 },
+  '10': { suns: [[[-14, 21, 11], 1.35, 0.5, 2.6], [[15, 21, 11], 1.2, 0.45, 2.6], [[2, 22, -16], 1.0, 0.36, 3]], hemi: 0.85, env: 0.35, dark: 0.7 },
+};
+let blob = null; const soft = () => { if (blob) return blob; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(0.45, 'rgba(0,0,0,.45)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return blob = new THREE.CanvasTexture(c); };
 export class PhotoCourt {
   constructor(scene, renderer, c, netMap) {
     this.photo = true; this.netMap = netMap; this.face(1); this.c = c; this.id = c.id; this.v = VENUES[c.id]; this.scene = scene; this.renderer = renderer; const g = this.group = new THREE.Group(); scene.add(g); this.near = new THREE.Group(); this.excite = 0; this.t = 0;
@@ -268,15 +279,18 @@ export class PhotoCourt {
     if (c.lines) { const m = new THREE.MeshBasicMaterial({ color: 0xf4f7f8, transparent: true, opacity: 0.93, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), L = (x, z, w, d) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m); q.position.set(x, 0.003, z); q.renderOrder = -1; g.add(q); };
       for (const s of [-1, 1]) { L(0, s * 11.835, 10.97, 0.1); L(s * 5.46, 0, 0.05, 23.77); L(s * 4.09, 0, 0.05, 23.77); L(0, s * 6.4, 8.23, 0.05); L(0, s * 11.7, 0.05, 0.2); } L(0, 0, 0.05, 12.8); }
     const U = this.netU = { hit: { value: new V(0, 0.6, -99) }, amp: { value: new V() } }, net = new THREE.Mesh(new THREE.PlaneGeometry(10.26, 1.07, 80, 10), netWave(U)(new THREE.MeshBasicMaterial({ map: netMap, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }))); net.position.y = 0.535; g.add(net);
-    buildMarks(this); const T = this.T = TIMES.day, sun = new THREE.DirectionalLight(this.v.tint, T.sunI), hemi = new THREE.HemisphereLight(0xffffff, col(this.v.in).lerp(col('#b9a48c'), 0.5), 1.7);
-    sun.position.set(-9, 22, 7).setLength(38); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 1, far: 75 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.025; for (const l of [sun, hemi]) { l.layers.enableAll(); g.add(l); } g.add(sun.target); this.lights = { sun, hemi };
-    const pm = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(); s.add(sky(T, sun.position)); const fl = new THREE.Mesh(new THREE.CircleGeometry(140, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.v.in })); fl.position.y = -3; s.add(fl); this.env = pm.fromScene(s, 0.03, 0.1, 400); pm.dispose(); scene.environment = this.env.texture; scene.environmentIntensity = T.env; renderer.toneMappingExposure = T.exp;
+    buildMarks(this); const T = this.T = TIMES.day, K = PHOTO[c.id] || PHOTO['06'], hemi = new THREE.HemisphereLight(0xffffff, col(this.v.in).lerp(col('#b9a48c'), 0.35), K.hemi); hemi.layers.enableAll(); g.add(hemi); ground.material.opacity = K.dark;
+    const suns = this.suns = K.suns.map(([at, k, d, r]) => { const l = new THREE.DirectionalLight(this.v.tint, k); l.position.set(...at).setLength(38); l.castShadow = true; Object.assign(l.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 75 }); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.03; l.shadow.intensity = d; l.shadow.radius = r; l.layers.enableAll(); g.add(l, l.target); return l; }), sun = suns[0]; this.lights = { sun, hemi };
+    // A soft dark patch under the body and each shoe, which is what makes someone look as if they stand on the ground.
+    this.under = Array.from({ length: 6 }, (_, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: soft(), transparent: true, depthWrite: false, toneMapped: false, opacity: 0, color: 0 })); m.position.y = 0.004 + i * 0.0003; m.renderOrder = -1; g.add(m); return m; });
+    const pm = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(); s.add(sky(T, sun.position)); const fl = new THREE.Mesh(new THREE.CircleGeometry(140, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.v.in })); fl.position.y = -3; s.add(fl); this.env = pm.fromScene(s, 0.03, 0.1, 400); pm.dispose(); scene.environment = this.env.texture; scene.environmentIntensity = K.env; renderer.toneMappingExposure = T.exp;
   }
+  ground(figs) { figs.forEach((f, i) => { const on = f.root.visible, put = (m, x, y, z, w, k) => { m.visible = on; m.position.x = x; m.position.z = z; m.scale.set(w, 1, w); m.material.opacity = k * Math.max(0, 1 - y * 2.2); }; const a = this.under, L = f.soles(); if (!L) return; put(a[i * 3], (L[0].x + L[1].x) / 2, Math.min(L[0].y, L[1].y), (L[0].z + L[1].z) / 2, 1.5, 0.3); for (const n of [0, 1]) put(a[i * 3 + 1 + n], L[n].x, L[n].y, L[n].z, 0.48, 0.55); }); }
   // Replays: the photo as a room the camera can move in, turned round when looking from the far end.
   walk(img, end) { if (!this.stage) { this.stage = photoStage(this.c, img); this.group.add(this.stage); } this.stage.visible = !!end; this.stage.rotation.y = end < 0 ? Math.PI : 0; this.face(end); }
   face(end) { const t = this.netMap; t.wrapS = THREE.RepeatWrapping; t.repeat.x = end < 0 ? 1 : -1; t.offset.x = end < 0 ? 0 : 1; } // so that lettering on the net reads the right way round
   setTime() {} result() {} thin() {}
   tick(dt) { this.t += dt; const h = this.netU.hit.value; if (h.z >= 0 && (h.z += dt) > 2.5) h.z = -99; }
-  dispose() { this.scene.remove(this.group); this.stage?.free(); this.group.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.lights.sun.shadow.map?.dispose(); this.env.dispose(); }
+  dispose() { this.scene.remove(this.group); this.stage?.free(); this.group.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); this.suns.forEach(l => l.shadow.map?.dispose()); this.env.dispose(); }
 }
 for (const k of ['mark', 'wipe', 'hitNet']) PhotoCourt.prototype[k] = Arena.prototype[k];
