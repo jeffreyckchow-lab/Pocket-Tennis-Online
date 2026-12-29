@@ -256,6 +256,7 @@ export function photoStage(c, img) {
   const z0 = foot(W / 2, P.wall).z, side = ([a, b, e, h]) => { const p = foot(a, b), q = foot(e, h), at = z => p.x + (q.x - p.x) * (z - p.z) / (q.z - p.z); let e_ = z0 + 2; while (e_ < 20 && Math.abs(new V(at(e_), 3, e_).project(cam).x) < 0.99) e_ += 0.25; return [at(z0), at(29), mat('wall', new THREE.Vector4(z0, e_ - z0, (q.x - p.x) / (q.z - p.z)))]; }, [l0, l1, lm] = side(P.left), [r0, r1, rm] = side(P.right), Y = 34;
   quad(gm, [[-60, 0, z0 - 1], [60, 0, z0 - 1], [60, 0, 30], [-60, 0, 30]], -9); quad(wm, [[l0, 0, z0], [r0, 0, z0], [r0, Y, z0], [l0, Y, z0]], -8); quad(lm, [[l0, 0, z0], [l1, 0, 29], [l1, Y, 29], [l0, Y, z0]], -8); quad(rm, [[r0, 0, z0], [r1, 0, 29], [r1, Y, 29], [r0, Y, z0]], -8);
   for (const [a, b, t, u, gone] of P.cards) { if (gone) continue; const z = foot((a + b) / 2, u).z, on = (x, y) => { const r = ray(x, y); return cam.position.clone().addScaledVector(r, (z - cam.position.z) / r.z).toArray(); }; quad(cm, [on(a - 4, u), on(b + 4, u), on(b + 4, t - 3), on(a - 4, t - 3)], -7); }
+  { const r = ray(W / 2, 6); g.top = cam.position.y + r.y / r.z * (z0 - cam.position.z); } // height on the back wall where the photo ends
   g.room = { z0, l0, l1, r0, r1 }; g.free = () => { for (const t of Object.values(T)) t.dispose(); for (const m of [gm, wm, lm, rm, cm]) m.dispose(); }; return g;
 }
 

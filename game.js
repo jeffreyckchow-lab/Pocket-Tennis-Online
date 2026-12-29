@@ -53,8 +53,8 @@ const felt = (() => {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 const ball = new THREE.Mesh(new THREE.SphereGeometry(0.036, 22, 16), new THREE.MeshStandardMaterial({ map: felt, roughness: 0.96, metalness: 0.0, emissive: 0x9cb814, emissiveIntensity: 0.14 })); ball.castShadow = true; scene.add(ball);
-const TR = 14, trailPos = new Float32Array(TR * 2 * 3), trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
-{ const ix = [], al = new Float32Array(TR * 2 * 4); for (let i = 0; i < TR; i++) { for (const j of [0, 1]) al.set([0.86, 1, 0.3, 0.28 * (1 - i / (TR - 1)) ** 1.8], (i * 2 + j) * 4); if (i) ix.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); } trailGeo.setAttribute('color', new THREE.BufferAttribute(al, 4)); trailGeo.setIndex(ix); }
+const TR = 6, /* a short streak, as long as a TV camera's shutter leaves */ trailPos = new Float32Array(TR * 2 * 3), trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+{ const ix = [], al = new Float32Array(TR * 2 * 4); for (let i = 0; i < TR; i++) { for (const j of [0, 1]) al.set([0.92, 1, 0.55, 0.5 * (1 - i / (TR - 1)) ** 1.4], (i * 2 + j) * 4); if (i) ix.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); } trailGeo.setAttribute('color', new THREE.BufferAttribute(al, 4)); trailGeo.setIndex(ix); }
 const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); trail.frustumCulled = false; scene.add(trail);
 // High-contrast broadcast target reticle: dark backing ring for visibility on bright/light courts + crisp white/neon reticle.
 const [reticleTex, reticleFillTex, reticleBackTex] = (() => {
@@ -334,10 +334,11 @@ function playReplay(dt) {
   if (r.kind === 'tv') { // the match camera, leaning in on the winning shot
     if (arena.photo) return photoShot(1 + 0.22 * slow, P.x * 0.6 + B.x * 0.2, 1, P.z * 0.6, dt, 2.5); const f = broadcast(P.x, B.x); at.lerp(P, 0.12 * slow); return shot(eye, at, f * (1 - 0.16 * slow), dt, 2.5);
   }
-  // Both low cameras stand just above the back wall and tilt so that the nearer player stays in the picture, feet included.
-  const back = r.kind === 'back', N = back ? P : O, e = back ? s : -s, half = (port ? 28 : 19.5) * (1 - (back ? 0.08 : 0.4) * slow); r.off ||= O.x > P.x ? -1 : 1;
-  eye.set(back ? P.x * 0.7 : O.x * 0.45 + r.off * 2, 3.9, e * 19.9); const run = Math.abs(eye.z - N.z), tilt = Math.max(port ? 6 : 8, Math.min(17, Math.atan(3.9 / Math.max(3, run)) * 57.3 + 3 - half)) * (back ? 1 : 1 - 0.45 * slow) / 57.3;
-  at.set(back ? P.x * 0.4 + B.x * 0.15 + O.x * 0.15 : (P.x * 0.6 + O.x * 0.2 + B.x * 0.1) * (1 - slow) + P.x * 0.95 * slow, 3.9 - Math.tan(tilt) * 26, -e * 6.1); shot(eye, at, half * 2, dt, 2.8);
+  // Both end cameras tilt so that the nearer player stays in the picture, feet included. On a photo court they stand high enough,
+  // like a camera on the lower tier, that the picture never shows more than the photo holds above the back wall.
+  const back = r.kind === 'back', N = back ? P : O, e = back ? s : -s, high = arena.photo && arena.stage, half = (port ? 28 : 19.5) * (high ? 0.98 : 1) * (1 - (back ? 0.08 : 0.4) * slow); r.off ||= O.x > P.x ? -1 : 1; const st = high, ey = st ? 7.4 : 3.9, ez = st ? 21.5 : 19.9;
+  eye.set(back ? P.x * 0.7 : O.x * 0.45 + r.off * 2, ey, e * ez); const run = Math.abs(eye.z - N.z), tilt = (st ? Math.max(half - Math.atan((st.top - ey) / (ez + Math.abs(st.room.z0))) * 57.3 + 0.4, Math.atan(ey / Math.max(3, run)) * 57.3 + 2 - half) : Math.max(port ? 6 : 8, Math.min(17, Math.atan(3.9 / Math.max(3, run)) * 57.3 + 3 - half)) * (back ? 1 : 1 - 0.45 * slow)) / 57.3;
+  at.set(back ? P.x * 0.4 + B.x * 0.15 + O.x * 0.15 : (P.x * 0.6 + O.x * 0.2 + B.x * 0.1) * (1 - slow) + P.x * 0.95 * slow, ey - Math.tan(tilt) * 26, e * (ez - 26)); shot(eye, at, half * 2, dt, 2.8);
 }
 const skip = () => { if (intro > 0) { intro = 0.001; return true; } if (replay) { endReplay(); return true; } return false; };
 
@@ -437,7 +438,7 @@ function drawBall(dt) {
 }
 function trailStep(P, on = true) {
   if (!hist.length) for (let i = 1; i < TR; i++) hist.push([P.x, P.y, P.z]); hist.unshift([P.x, P.y, P.z]); if (hist.length > TR) hist.length = TR; trail.visible = on; if (!on) return;
-  for (let i = 0; i < TR; i++) { const h = hist[i], n = hist[Math.min(i + 1, TR - 1)]; wv.set(h[0] - n[0], h[1] - n[1], h[2] - n[2]); v3.set(h[0], h[1], h[2]).sub(cam.position); wv.cross(v3); const l = wv.length() || 1, w = 0.03 * (1 - i / TR) / l; trailPos.set([h[0] - wv.x * w, h[1] - wv.y * w, h[2] - wv.z * w, h[0] + wv.x * w, h[1] + wv.y * w, h[2] + wv.z * w], i * 6); } trailGeo.attributes.position.needsUpdate = true;
+  for (let i = 0; i < TR; i++) { const h = hist[i], n = hist[Math.min(i + 1, TR - 1)]; wv.set(h[0] - n[0], h[1] - n[1], h[2] - n[2]); v3.set(h[0], h[1], h[2]).sub(cam.position); wv.cross(v3); const l = wv.length() || 1, w = 0.034 * (1 - 0.5 * i / TR) / l; trailPos.set([h[0] - wv.x * w, h[1] - wv.y * w, h[2] - wv.z * w, h[0] + wv.x * w, h[1] + wv.y * w, h[2] + wv.z * w], i * 6); } trailGeo.attributes.position.needsUpdate = true;
 }
 let prev = 0; function loop(t) { requestAnimationFrame(loop); const dt = Math.min(0.05, (t - prev) / 1000 || 0); if (D && !window.__hold) { watchSpeed((t - prev) / 1000); kbRamp(dt); frame(dt); } prev = t; }
 
