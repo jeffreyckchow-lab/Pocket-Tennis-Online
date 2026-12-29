@@ -9,8 +9,8 @@ def save(im,k=1):
     for i in range(k): im.save(f'{out}/{n:05d}.jpg',quality=93); n+=1
 def stack(a,b):
     w=Image.new('RGB',(1280,1188)); w.paste(a.convert('RGB').resize((1280,592)),(0,0)); w.paste(b.convert('RGB').resize((1280,592)),(0,596)); d=ImageDraw.Draw(w); tag(d,520,8,'BEFORE'); tag(d,540,604,'NOW'); return w
-for a,b in zip(ls('o1'),ls('n1a','n1b')): save(stack(Image.open(a),Image.open(b)))
-for a,b in zip(ls('o2'),ls('n2a','n2b')):
+for a,b in zip(ls('o1'),ls('n1')): save(stack(Image.open(a),Image.open(b)))
+for a,b in zip(ls('o2'),ls('n2')):
     w=Image.new('RGB',(1280,1188))
     for i,p in enumerate((a,b)): im=Image.open(p); im=im.resize((int(im.width*1188/im.height),1188)); x=(im.width-638)//2; w.paste(im.crop((x,0,x+638,1188)),(i*642,0))
     d=ImageDraw.Draw(w); tag(d,20,16,'BEFORE'); tag(d,662,16,'NOW'); save(w)
