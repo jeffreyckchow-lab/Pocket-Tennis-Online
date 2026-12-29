@@ -136,7 +136,8 @@ export const GROUND = /forehand|backhand/, SLIDE = { lead: 0.24, speed: 3, clay:
 export const TURN = { boost: 1.08, fade: 0.42, stop: 0.5, side: 0.38, plant: 0.2, from: 3, brake: 6.8, back: 4.5 };
 // Two people playing each other online. Solo play does not use any of this. serve = share of the usual serve speed, react and read = seconds before a player runs for a rally ball and for a serve,
 // turn = share of the usual cost of stopping and turning at speed, grip = extra push-off, err = share of the usual spread, edge = share of the extra spread near the lines, on Topspin and Flat.
-export const DUEL = { serve: 0.96, react: 0.16, read: 0.1, turn: 0.65, grip: 1.05, err: 0.9, edge: 0.8 };
+// guess and save = turn and grip while returning a serve, so that leaning the wrong way before the serve can still be put right. lean = fastest move (m/s) while the server is swinging.
+export const DUEL = { serve: 0.96, react: 0.16, read: 0.1, turn: 0.5, grip: 1.08, err: 0.9, edge: 0.8, guess: 0, save: 1.5, lean: 2.4 };
 export const LEVELS = {
   easy: { name: 'Easy', err: 1.9, pace: 0.8, run: 0.84, react: 0.42, aim: 0.45 },
   medium: { name: 'Medium', err: 1.5, pace: 0.9, run: 0.92, react: 0.33, aim: 0.65 },
@@ -440,11 +441,12 @@ export class Match {
     if (gx !== null && !(p.swing && p.swing.done && this.t < p.swing.hitT + 0.28)) {
       const dx = gx - p.x, dz = gz - p.z, d = Math.hypot(dx, dz), left = urgent && p.plan ? p.plan.t - this.t : 9;
       let v = Math.min(p.max * (urgent ? 1 : p.human ? 0.68 : 0.62 + 0.28 * p.level.aim) * (0.9 + 0.1 * p.stam), Math.sqrt(2 * TURN.brake * d)); if (urgent && left < 5) v = Math.min(v, Math.max(1.6, d / Math.max(left - (p.human ? (p.plan.kind === 'volley' ? 0.75 : 0.6) : 0.25), 0.08)));
+      if (this.duel && this.phase === 'serve' && this.serving) v = Math.min(v, this.duel.lean); // once the server has started, guessing a side is a lean, not a sprint
       if (d > 0.02) { tvx = dx / d * v; tvz = dz / d * v; }
     }
     if (this.phase === 'serve' && this.server === i) tvx = tvz = 0;
     const ax = tvx - p.vx, az = tvz - p.vz, a = Math.hypot(ax, az), sp0 = Math.hypot(p.vx, p.vz), u = Math.min(1, sp0 / p.max), c = sp0 > 0.4 && a > 1e-6 ? (ax * p.vx + az * p.vz) / (a * sp0) : 1, braking = c < 0;
-    const E = this.duel ? this.duel.turn : 1, gr = this.duel ? this.duel.grip : 1, go = gr * this.foot.go * (TURN.boost - TURN.fade * E * u), cut = lerp(go, gr * this.foot.stop, 0.5) * (1 - TURN.side * E * u * u), stop = gr * this.foot.stop * (1 - TURN.stop * E * u * u);
+    const back = this.duel && this.isServe && this.hits === 1 && this.last !== i && this.phase === 'rally', E = back ? this.duel.guess : this.duel ? this.duel.turn : 1, gr = back ? this.duel.save : this.duel ? this.duel.grip : 1, go = gr * this.foot.go * (TURN.boost - TURN.fade * E * u), cut = lerp(go, gr * this.foot.stop, 0.5) * (1 - TURN.side * E * u * u), stop = gr * this.foot.stop * (1 - TURN.stop * E * u * u);
     // The planted step: the faster the run was, the longer the foot stays down before the push the other way.
     p.fast = Math.max(sp0, (p.fast || 0) - dt * 9); if (sp0 < 0.8 && p.fast > TURN.from && a > 1.5) { p.plant = E * TURN.plant * clamp((p.peak - TURN.from) / (p.max - TURN.from), 0, 1); p.fast = 0; } if (sp0 > TURN.from) p.peak = Math.max(sp0, p.peak || 0); else if (sp0 < 0.3 && !(p.plant > 0)) p.peak = 0; p.plant = Math.max(0, (p.plant || 0) - dt);
     const lim = (p.plant > 0 ? go * 0.25 : c < 0 ? lerp(cut, stop, -c) : lerp(cut, go, c)) * (p.human && urgent && p.stroke && (p.plan?.kind === 'volley' || p.plan?.kind === 'half') ? 1.6 : 1) * dt, k = a > lim ? lim / a : 1; // a volley is met with a lunge
