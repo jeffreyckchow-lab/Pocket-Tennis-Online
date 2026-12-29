@@ -1,0 +1,8 @@
+// Filmstrip from the broadcast side, like the clip strips: node film2.mjs src who start step(frames) out me op ct lv
+import {rig} from './rig.mjs';import fs from 'fs';const [src,who='0',start='10',step='6',out='film2',me='federer',op='alcaraz',ct='03']=process.argv.slice(2);
+const {p,errs,close}=await rig({w:330,h:330,dpr:1,src});
+const r=await p.evaluate(async a=>{let q=11;Math.random=()=>(q=(q*16807)%2147483647)/2147483647;const T=window.__pt;Object.assign(T.cfg(),{ct:a.ct,me:a.me,op:a.op,rp:'off',vw:'photo',ln:'set',lv:'pro',sp:'real',gq:'high'});T.setup();T.demo('pro');T.intro=0;await new Promise(o=>setTimeout(o,700));window.__quiet=true;const M=T.M,W=+a.who;while(M.t<+a.start)T.frame(1/60);
+const f=T.figs()[W],cv=document.createElement('canvas'),N=30,C=6;cv.width=C*330;cv.height=330*N/C;const x=cv.getContext('2d'),s=M.p[W].side;
+for(let n=0;n<N;n++){for(let k=0;k<+a.step;k++)T.frame(1/60);const P=M.p[W],o=f.root.position,c=T.cam;c.clearViewOffset();c.position.set(o.x*.6,s>0?6:4,o.z+14);c.lookAt(o.x,.85,o.z);c.fov=9.5;c.aspect=1;c.updateProjectionMatrix();c.updateMatrixWorld();T.renderer.setClearColor(0x4f7cab,1);T.renderer.clear();T.renderer.render(T.scene,c);const X=(n%C)*330,Y=(n/C|0)*330;x.drawImage(document.getElementById('gl'),X,Y,330,330);x.fillStyle='#fff';x.font='11px sans-serif';x.fillText(`${M.t.toFixed(1)} v${Math.hypot(P.vx,P.vz).toFixed(1)} ${f.kLeg||''} ${P.swing?(P.swing.hitT-M.t).toFixed(2):''} ${P.slide>0?'SL':''}${f.st&&P.swing?'s'+f.st.s:''}`,X+3,Y+12)}
+return cv.toDataURL('image/jpeg',.88)},{who,start,step,me,op,ct});
+fs.writeFileSync(`../shots/${out}.jpg`,Buffer.from(r.split(',')[1],'base64'));console.log(errs.slice(0,3));await close();

@@ -143,7 +143,8 @@ def build(pid):
         for sd,sg in(('L',1),('R',-1)):
             w=Q[:,BI[f'Bip01_{sd}_UpperArm']].copy(); t=sm(2.5,3.9,np.abs(P[:,0])); Q[:,BI[f'Bip01_{sd}UpArmTwist']]+=w*(1-t); Q[:,BI[f'Bip01_{sd}UpArmTwist1']]+=w*t; Q[:,BI[f'Bip01_{sd}_UpperArm']]=0
         return Q
-    P=pose(V,W_,M); hc=np.array([0,17.0,.45]); hw=P[:,1]>16.2; Q=armsplit(P,G(W_))
+    drop=lambda p:.30*np.exp(-((np.abs(p[:,0])-2.25)/.62)**2)*sm(14.9,15.7,p[:,1])
+    P=pose(V,W_,M); P[:,1]-=drop(P)*(P[:,1]<16.3); hc=np.array([0,17.0,.45]); hw=P[:,1]>16.2; Q=armsplit(P,G(W_))
     # ---- skin
     suit=proxy('proxies/outfit_male_casualsuit04.pack',V); hid=np.zeros(len(P),bool); hid[suit['hide']]=1; hid[(P[:,1]<9.3)&(np.abs(P[:,0])<3)]=0; hid[P[:,1]<1.35]=1; hid[(np.abs(P[:,0])<2.95)&(P[:,1]>9.3)&(P[:,1]<14.75)]=1; hid[(np.abs(P[:,0])>2.2)&(np.abs(P[:,0])<2.75)]=1
     b=[F[j] for j in GR['body'] if not all(hid[i] for i in F[j][0])]; PS=P.copy(); ax_=np.abs(P[:,0]); kk=.34*sm(4.0,3.5,ax_)*(ax_>2.2)*(P[:,1]>13)
@@ -157,7 +158,7 @@ def build(pid):
         fs=sub(w); p2,q2,fv,fu,uv=subsurf(sp,sq,[f for f,_ in fs],[u for _,u in fs],suit['uv'],1); s=compact(soup(p2,q2,fv,fu,uv,part)); s['uv'][:,1]=1-s['uv'][:,1]; return s
     tee=cloth(True,1); cen=np.array([0,0,.3]); p=tee['P']; ax=np.abs(p[:,0]); slim=C.get('slim',.94); t=sm(15,13.5,p[:,1])*sm(3.0,2.2,ax); p[:,0]*=1-(1-slim)*t; p[:,2]=.35+(p[:,2]-.35)*(1-(1-slim)*t)
     bf=[F[j][0] for j in GR['body']]; bp=P[:13380]; bq=Q[:13380]
-    p=tee['P']; pin=sm(15.0,15.5,p[:,1])*sm(2.4,1.5,np.abs(p[:,0])); hang('tee',tee,bp,bq,bf,pin,C.get('loose',1.035))
+    p=tee['P']; p[:,1]-=drop(p); pin=sm(15.0,15.5,p[:,1])*sm(2.4,1.5,np.abs(p[:,0])); hang('tee',tee,bp,bq,bf,pin,C.get('loose',1.035))
     tee=rim(tee,.07); sh=cloth(False,2); hem=C.get('hem',6.75); sh=clip(sh,sh['P'][:,1]-hem); sh=clip(sh,10.75-sh['P'][:,1]); p=sh['P']; k=sm(9.7,10.4,p[:,1]); p[:,0]*=1-.09*k; p[:,2]=.3+(p[:,2]-.3)*(1-.09*k); p=tee['P']; k=sm(11.2,10.0,p[:,1]); p[:,0]*=1+.05*k; p[:,2]=.3+(p[:,2]-.3)*(1+.07*k); p=sh['P']
     for sg in(1,-1):
         m=p[:,0]*sg>0; c=np.array([sg*.93,0,.25]); k=sm(9.6,hem,p[:,1])*C.get('flare',.2)+.03; d=p-c; d[:,1]=0; r=np.maximum(np.linalg.norm(d,axis=1),1e-6)[:,None]; side=np.where(d[:,0]*sg<0,.35,1); p[m]+=(d/r*(k*side)[:,None])[m]
@@ -222,7 +223,7 @@ def build(pid):
         c=lin(sample(face,m[:,0],m[:,1])); soft=lin(sample(np.stack([gaussian_filter(face[...,k],9) for k in range(3)],-1),m[:,0],m[:,1])); lum=soft.mean(1,keepdims=True); even=(lin(tone).mean()/fg.mean()/np.maximum(lum,.03))**C.get('even',.35); return c*fg*even
     w=tidy(m)*sm(.12,.42,n[fi][:,2]); c=c*gain; hl=gaussian_filter; c[fi]=c[fi]*(1-w)[:,None]+photo(m)*w[:,None]
     # shaved sides and stubble under the hair take the hair colour
-    hcol=lin(np.array(C['hairtone'])/255); ha=np.asarray(Image.open(TX+f"hair_{C['hair']}.png").convert('RGBA'))[...,3]/255.; rg=np.random.default_rng(2); fa=np.linalg.norm(np.cross(hs['P'][hs['F'][:,1]]-hs['P'][hs['F'][:,0]],hs['P'][hs['F'][:,2]]-hs['P'][hs['F'][:,0]]),axis=1); kk=rg.choice(len(hs['F']),60000,p=fa/fa.sum()); bb=rg.dirichlet((1,1,1),60000)[...,None]; hp=(hs['P'][hs['F'][kk]]*bb).sum(1); hu=(hs['uv'][hs['U'][kk]]*bb).sum(1); al=ha[np.clip((hu[:,1]*ha.shape[0]).astype(int),0,ha.shape[0]-1),np.clip((hu[:,0]*ha.shape[1]).astype(int),0,ha.shape[1]-1)]; d,_=cKDTree(hp[al>.5]).query(p,k=12); d=d.mean(1); k=(p[:,1]>16.5)*sm(.16,.04,d)*C.get('stubble',.75)*(1-(w_:=np.zeros(len(p)),w_.__setitem__(fi,w))[0]); c=c*(1-k)[:,None]+hcol*k[:,None]
+    hcol=lin(np.array(C['hairtone'])/255); ha=np.asarray(Image.open(TX+f"hair_{C['hair']}.png").convert('RGBA'))[...,3]/255.; rg=np.random.default_rng(2); fa=np.linalg.norm(np.cross(hs['P'][hs['F'][:,1]]-hs['P'][hs['F'][:,0]],hs['P'][hs['F'][:,2]]-hs['P'][hs['F'][:,0]]),axis=1); kk=rg.choice(len(hs['F']),60000,p=fa/fa.sum()); bb=rg.dirichlet((1,1,1),60000)[...,None]; hp=(hs['P'][hs['F'][kk]]*bb).sum(1); hu=(hs['uv'][hs['U'][kk]]*bb).sum(1); al=ha[np.clip((hu[:,1]*ha.shape[0]).astype(int),0,ha.shape[0]-1),np.clip((hu[:,0]*ha.shape[1]).astype(int),0,ha.shape[1]-1)]; d,_=cKDTree(hp[al>.5]).query(p,k=12); d=d.mean(1); k=(p[:,1]>16.5)*sm(.16,.04,d)*np.maximum(C.get('stubble',.75),sm(17.0,17.4,p[:,1])*sm(.10,.05,d))*(1-(w_:=np.zeros(len(p)),w_.__setitem__(fi,w))[0]); c=c*(1-k)[:,None]+hcol*k[:,None]
     im[yy,xx]=c; mk[yy,xx]=1
     ys,xs=np.mgrid[int(.755*S):int(.845*S),0:int(.26*S)]; px=((xs+.5)/S-.01)/.24*(ex[1]-ex[0])+ex[0]; py=ex[3]-((ys+.5)/S-.76)/.0775*(ex[3]-ex[2]); m=rb(np.stack([px.ravel(),py.ravel()],1)); im[ys.ravel(),xs.ravel()]=lin(sample(face,m[:,0],m[:,1])); mk[ys,xs]=1
     im=dilate(im,mk); Image.fromarray((srgb(im)*255+.5).astype('u1')).save(OUT+pid+'-skin.webp',quality=88)
