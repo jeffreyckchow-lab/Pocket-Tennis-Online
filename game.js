@@ -167,7 +167,7 @@ function makeFigure(info, courtId, layer, kitOverride) {
   const skin = courtId === '02' && info.skins.wim ? 'wim' : 'default', key = info.id + skin, ref = info.skins[skin], U = kitUniforms(), tex = texture(key, ref, 'image/webp'), mat = bodyMaterial(tex, U, noise()), f = new Figure(D, info, bodyMesh(info, arr), mat, tex, layer), id = info.id; scene.add(f.root);
   let ready = false; f.paint = () => { const light = v => Math.min(v.x, v.y, v.z) > 0.82, kit = cfg.ct === '02' ? { tee: light(U.teeM.value) ? '' : WHITE, shorts: light(U.shoM.value) ? '' : WHITE } : (kitOverride !== undefined ? kitOverride : cfg.kit?.[id]) || {}; U.dyeOn.value.set(ready && kit.tee ? 1 : 0, ready && kit.shorts ? 1 : 0); if (kit.tee) U.teeC.value.copy(rgb(kit.tee)); if (kit.shorts) U.shoC.value.copy(rgb(kit.shorts)); };
   const plain = () => mainColours(key, ref).then(m => { U.teeM.value.copy(m.tee); U.shoM.value.copy(m.shorts); ready = true; f.paint(); }).catch(() => {});
-  loadBody(id).then(b => { if (f.freed) return; const m = b.kit[skin].main; U.teeM.value.copy(m.tee); U.shoM.value.copy(m.shorts); ready = true; f.dress(b.geo, bodyMaterials(b, skin, U, noise())); f.paint(); }).catch(plain);
+  loadBody(id).then(b => { if (f.freed) return; const m = b.kit[skin].main; U.teeM.value.copy(m.tee); U.shoM.value.copy(m.shorts); ready = true; f.dress(b.geo, bodyMaterials(b, skin, U, noise(), tex)); f.paint(); }).catch(plain);
   return f;
 }
 // Umpire, line judges and ball kids: the same body model frozen in a few poses, dressed in the venue's colours, with caps.

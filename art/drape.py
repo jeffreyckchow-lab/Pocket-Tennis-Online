@@ -4,7 +4,7 @@ PO=json.load(open('/home/user/bl/poses.json')); PW=np.array(PO['wait']).reshape(
 def zu(P): return np.stack([P[:,0],-P[:,2],P[:,1]],1)
 def lbs(Q): return np.einsum('nj,jab->nab',Q,PW)
 def app(M,P): return np.einsum('nij,nj->ni',M,np.c_[P,np.ones(len(P))])[:,:3]
-def drape(P,Q,Fv,body,bodyQ,bodyF,pin,loose=1.03,frames=45,shrink=0.,stiff=8):
+def sim(P,Q,Fv,body,bodyQ,bodyF,pin,loose=1.03,frames=45,shrink=0.,stiff=8):
     bpy.ops.wm.read_factory_settings(use_empty=True); S=.1; sc=bpy.context.scene; sc.frame_end=frames; sc.gravity=(0,0,-9.8)
     N=len(P); M=lbs(Q); A=app(M,P)*S; b=app(lbs(bodyQ),body)*S
     def add(n,V,F_):
@@ -20,3 +20,12 @@ def drape(P,Q,Fv,body,bodyQ,bodyF,pin,loose=1.03,frames=45,shrink=0.,stiff=8):
     e=c.evaluated_get(bpy.context.evaluated_depsgraph_get()); o=np.zeros(N*3); e.data.vertices.foreach_get('co',o); o=o.reshape(-1,3)/S; X=np.stack([o[:,0],o[:,2],-o[:,1]],1)
     mv=np.linalg.norm(X-A/S,axis=1); print('drape moved',mv.mean().round(3),mv.max().round(2))
     Mi=np.linalg.inv(M); return app(Mi,X),X
+
+def drape(P,Q,F_,b,bq,bf,pin,loose=1.03):
+    """the same garment on the same body is only simulated once"""
+    import hashlib,os
+    h=hashlib.sha1(open('/home/user/bl/drape.py','rb').read()+repr(loose).encode()+json.dumps([list(map(int,f)) for f in bf]).encode())
+    for a in(P,Q,np.asarray(F_),b,bq,pin): h.update(np.ascontiguousarray(np.round(np.asarray(a,float),6)).tobytes())
+    f='/home/user/bl/cache/'+h.hexdigest()+'.npz'
+    if os.path.exists(f): z=np.load(f); return z['a'],z['b']
+    a,c=sim(P,Q,F_,b,bq,bf,pin,loose); np.savez(f,a=a,b=c); return a,c
