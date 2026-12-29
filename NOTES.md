@@ -202,3 +202,6 @@ Jeffrey, after a match with a friend: "feel that the agility is too harsh, serve
 - Also: serves 4% slower, a quicker first step, turning from speed costs about half as much, a little less spread.
 - Jeffrey: "we tried to guess right or left before the serve happens". `lean`: once the server has started, moving to a side is a lean (2.4 m/s at most). `guess`, `save`: while returning, turning back costs nothing extra and grip is higher, so a wrong guess can often be saved. A right guess still helps. Check: `GUESS=.35` with `duel.mjs`.
 - Check: `duel.mjs` (two thumb-like players, `SX=1` for big serves at the lines). Match speed online is fixed at 0.92 (`pace()` in `game.js`).
+
+## Fixed picture on photo courts (29 December 2026)
+Jeffrey: "the game zooms in and out depending on my player's position, sometimes the CPU player is cut off. maybe just fix the camera zoom?" In `photoShot()` (`game.js`) the size and place of the photo now depend only on the court and the screen. This replaces the sliding and stepping back described under "Photo courts on wide screens" and "Far serve in view". The far player is always whole, racket and toss included. On long phone screens some courts leave soft edges at the sides (most on Roland Garros). The match intro and replays still move. Check: `camfix.mjs`.

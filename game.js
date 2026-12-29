@@ -272,19 +272,15 @@ function broadcast(px, bx) {
 }
 // Photo courts: the drawing camera copies the one that took the picture. Zoom and pan move the picture and the drawing together.
 const REACH = 3.35; // as high as a server's racket and toss go, metres
-const lens = { g: 1, z: 1, u: 0.5, v: 0.5, h: 400, y: 0 }, pv = new V3();
+const lens = { z: 1, u: 0.5, v: 0.5, h: 400, y: 0 }, pv = new V3();
 function photoShot(zoom, x, y, z, dt, k = 4) {
   const W = innerWidth, H = innerHeight, land = W >= H, [f, pitch, cy, cz, cx, yaw] = court.cam;
   cam.clearViewOffset(); cam.fov = view.fov = 2 * Math.atan(270 / f) * 180 / Math.PI; cam.aspect = 16 / 9; cam.position.set(cx, cy, cz); cam.rotation.order = 'YXZ'; cam.rotation.set(-pitch, -yaw, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   const at_ = (y, z) => (1 - pv.set(0, y, z).project(cam).y) / 2; // how far down the photo a spot in the middle of the court is, 0 to 1
-  // On a screen wider than the photo the picture grows to fill the width, as long as both players still fit from head to foot at their usual places.
-  const full = !land ? W * 1.34 * 9 / 16 : W > H * 16 / 9 ? Math.max(H, Math.min(W * 9 / 16, H * 0.98 / (at_(0, 13.7) - at_(2, -13.2)))) : Math.min(H, W * 1.34 * 9 / 16); let h = full;
-  // While the far player serves, the picture makes room for the racket and the toss: it moves down first, and only steps back if the near player waits so deep that more than their shoes would be lost.
-  const my = me(), far = figs.length === 2 ? [figs[my].root.position.z, figs[1 - my].root.position.z] : null, serve = far && M && !replay && intro <= 0 && (M.phase === 'serve' && M.server === 1 - my || M.phase === 'rally' && M.hits === 1 && M.last === 1 - my && M.phaseT < 0.35), high = serve || far && Math.abs(ball.position.z - far[1]) < 1.6 && ball.position.y > 2.1;
-  const g = serve && land && full > H ? Math.min(1, Math.max(H, H * 1.04 / (at_(0, Math.min(far[0], 17)) - at_(REACH, far[1]))) / full) : 1; lens.g += (g - lens.g) * (view.snap ? 1 : 1 - Math.exp(-dt * 2.5)); if (Math.abs(lens.g - g) < 0.001) lens.g = g; h = full * lens.g; const w = h * 16 / 9;
-  // Some height then has to go. It slides up and down a little to keep both players in view, the near one first.
-  let slide = (H - h) / 2; if (land && h > H && figs.length === 2) { const v = (y, z) => at_(y, z) * h, [n, o] = far, near = H * 0.94 - v(0, Math.min(n, 17.5)); slide = Math.max(H - h, Math.min(0, high ? Math.max(Math.min(near, slide), H * 0.01 - v(REACH, o)) : Math.min(near, Math.max(slide, H * 0.05 - v(2.1, o))))); }
-  lens.y += (slide / H - lens.y) * (view.snap ? 1 : 1 - Math.exp(-dt * 2.5)); pv.set(x, y, z).project(cam);
+  // One size and one place for the whole match, worked out from the court and the screen alone, never from where the players are. On a screen wider than the photo
+  // the picture grows towards the full width, as far as there is still room for the far server's racket and toss at the top and a near player two or three steps behind the baseline at the bottom.
+  const top = Math.min(at_(REACH, -12.3), at_(2.1, -17)), h = !land ? W * 1.34 * 9 / 16 : W > H * 16 / 9 ? Math.max(H, Math.min(W * 9 / 16, H * 0.97 / (at_(0, 15) - top))) : Math.min(H, W * 1.34 * 9 / 16), w = h * 16 / 9;
+  lens.y = land && h > H ? Math.max(H - h, Math.min(0, H * 0.015 - top * h)) / H : 0; pv.set(x, y, z).project(cam);
   const q = view.snap ? 1 : 1 - Math.exp(-dt * k); view.snap = false; lens.z += (zoom - lens.z) * q; lens.u += ((pv.x + 1) / 2 - lens.u) * q; lens.v += ((1 - pv.y) / 2 - lens.v) * q;
   const s = lens.z, w2 = w * s, h2 = h * s, a = Math.min(1, (s - 1) / 0.35), x0 = (W - w) / 2, y0 = !land ? H * 0.1 : h <= H ? (H - h) / 2 : lens.y * H, fit = (o, size, room) => size >= room ? Math.max(room - size, Math.min(0, o)) : (room - size) / 2, X = x0 + (fit(W / 2 - lens.u * w2, w2, W) - x0) * a, Y = y0 + (fit(H * 0.52 - lens.v * h2, h2, H) - y0) * a;
   lens.h = h2; cam.setViewOffset(w2, h2, -X, -Y, W, H); const p = $('photo').style; p.width = w + 'px'; document.body.classList.toggle('fill', w >= W - 1); p.setProperty('--m', Math.min(5, Math.max(0, W - w) / W * 100).toFixed(2) + '%'); p.height = h + 'px'; p.transform = `translate(${X}px,${Y}px) scale(${s})`;
