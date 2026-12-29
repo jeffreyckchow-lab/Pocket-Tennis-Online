@@ -312,7 +312,7 @@ function walk(end) { if (!arena?.photo || !end && !walking) return; walking = !!
 // The tape holds about 90 seconds, enough for a whole long point. "lp" is the last finished point: when it was served, every shot, and who won it.
 const tape = { f: [], n: 0, cap: 5400 }, hitAt = []; let replay = null, want = null, lp = null;
 const lastT = () => tape.n ? tape.f[(tape.n - 1) % tape.cap].t : -9;
-function record() { if (tape.n && M.t - lastT() < 0.011) return; const i = tape.n++ % tape.cap, r = tape.f[i] ||= { t: 0, b: new Float32Array(4), q: figs.map(() => new Float32Array(150)) }; r.t = M.t; r.b.set([ball.position.x, ball.position.y, ball.position.z, 1]); figs.forEach((f, k) => f.save(r.q[k], 0)); }
+function record() { const t = M.seen(2)?.t ?? M.t; if (tape.n && t - lastT() < 0.011) return; const i = tape.n++ % tape.cap, r = tape.f[i] ||= { t: 0, b: new Float32Array(4), q: figs.map(() => new Float32Array(150)) }; r.t = t; r.b.set([ball.position.x, ball.position.y, ball.position.z, 1]); figs.forEach((f, k) => f.save(r.q[k], 0)); }
 function startReplay(full, paused) {
   want = null; if (!lp) return false; const { w, hits } = lp, now = lp.until ?? lastT();
   let k = hits.length - 1; while (k > 0 && hits[k].i !== w) k--; if (k < 0) return false; const hit = hits[k].t, end = Math.min(now, Math.max(hit + 1.9, hits.at(-1).t + 1.2));
@@ -403,7 +403,7 @@ function frame(dt) {
 let hid = false; function under() { const q = figs[me()].root.position; pv.set(q.x, 0.9, q.z).project(cam); const x = (pv.x + 1) / 2 * innerWidth, y = (1 - pv.y) / 2 * innerHeight, on = [...document.querySelectorAll('.k')].some(b => { const r = b.getBoundingClientRect(); return r.width && x > r.left - 30 && x < r.right + 30 && y > r.top - 40 && y < r.bottom + 40; }); if (on !== hid) $('pad').classList.toggle('faint', hid = on); }
 const wv = new V3(), wq = new THREE.Quaternion();
 function drawBall(dt) {
-  const b = M.ball, fl = flip(); ball.visible = true; let x = b.x * fl, y = b.y, z = b.z * fl; const k = !arena.photo && cfg.cv === 'close' ? 0.82 : z < 0 ? 1.08 : 0.96;
+  const b = M.ball, fl = flip(); ball.visible = true; const bs = M.seen(2) || b; let x = bs.x * fl, y = bs.y, z = bs.z * fl; const k = !arena.photo && cfg.cv === 'close' ? 0.82 : z < 0 ? 1.08 : 0.96;
   if (b.held >= 0) {
     const f = figs[b.held]; f.handWorld(v3); x = v3.x; y = v3.y - 0.05; z = v3.z - M.p[b.held].side * fl * 0.08;
     if (!M.serving) { const [, a = 0, e = 1, t = 9e9] = D.clips[f.info.clips.servewait].info || []; if (f.sw > t && f.sw <= e) { const u = (f.sw - t) / (e - t); y = 0.04 + (y - 0.04) * (u < 0.5 ? 1 - (2 * u) ** 2 : 1 - (2 - 2 * u) ** 2); } }
@@ -437,7 +437,9 @@ function trailStep(P, on = true) {
   if (!hist.length) for (let i = 1; i < TR; i++) hist.push([P.x, P.y, P.z]); hist.unshift([P.x, P.y, P.z]); if (hist.length > TR) hist.length = TR; trail.visible = on; if (!on) return;
   for (let i = 0; i < TR; i++) { const h = hist[i], n = hist[Math.min(i + 1, TR - 1)]; wv.set(h[0] - n[0], h[1] - n[1], h[2] - n[2]); v3.set(h[0], h[1], h[2]).sub(cam.position); wv.cross(v3); const l = wv.length() || 1, w = 0.03 * (1 - i / TR) / l; trailPos.set([h[0] - wv.x * w, h[1] - wv.y * w, h[2] - wv.z * w, h[0] + wv.x * w, h[1] + wv.y * w, h[2] + wv.z * w], i * 6); } trailGeo.attributes.position.needsUpdate = true;
 }
-let prev = 0; function loop(t) { requestAnimationFrame(loop); const dt = Math.min(0.05, (t - prev) / 1000 || 0); if (D && !window.__hold) { watchSpeed((t - prev) / 1000); kbRamp(dt); frame(dt); } prev = t; }
+// Browsers round the time of a frame, so steps close to an even 60 or 120 per second are taken as exactly that.
+const even = d => { for (const r of [1 / 60, 1 / 120]) if (Math.abs(d - r) < 0.0012) return r; return d; };
+let prev = 0; function loop(t) { requestAnimationFrame(loop); const dt = Math.min(0.05, even((t - prev) / 1000 || 0)); if (D && !window.__hold) { watchSpeed((t - prev) / 1000); kbRamp(dt); frame(dt); } prev = t; }
 
 // ---- touch and keys
 const stick = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
