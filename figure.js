@@ -170,7 +170,9 @@ export class Figure {
     this.reset(); if (layer) this.root.traverse(o => o.layers.set(layer));
   }
   reset() { this.kLeg = this.kTop = null; this.age = 9; this.dur = 0.2; this.has = false; this.phase = 0; this.yaw = 0; this.yawV = 0; this.lean = { x: 0, z: 0 }; this.look = new V(0, 0, 1); this.lw = 0; this.dip = 0; this.sw = undefined; this.pv = { x: 0, z: 0 }; this.foot.L.on = this.foot.R.on = false; this.foot.L.rel.set(0, 0, 0); this.foot.R.rel.set(0, 0, 0); this.breath = Math.random() * 6; this.light = 0; this.splitAt = -9; this.tall = 0; this.steps.on = false; this.pl = 0; this.ft = null; this.drop = 0; this.stS = this.st = null; this.preW = 0; this.preK = null; this.sT = 9; this.hold = 0; }
-  free(scene) { scene.remove(this.root); this.mesh.material.dispose(); this.mesh.skeleton.dispose(); this.racket.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); }
+  // Swap in the detailed body once it has loaded.
+  dress(geo, mats) { [this.mesh.material].flat().forEach(m => m.dispose()); this.mesh.geometry = geo; this.mesh.material = mats; this.rich = true; }
+  free(scene) { this.freed = true; scene.remove(this.root); [this.mesh.material].flat().forEach(m => m.dispose()); this.mesh.skeleton.dispose(); this.racket.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); }
 
   // Read a clip at a fractional frame into q and p arrays. A smooth cubic is used between frames so 30 fps motion plays cleanly at 60.
   read(c, f, q, p, only = null) {

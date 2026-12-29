@@ -1,0 +1,1 @@
+cd /home/user/bl; for w in ${@:-federer nadal djokovic alcaraz sinner wawrinka}; do echo $w; done | xargs -P 4 -I{} sh -c 'WHO={} python3 -I -c "exec(open(\"/home/user/bl/build.py\").read())" 2>&1 | grep -v "Depr\|^$\|twist" | tail -8 | tr "\n" ";"; echo'; cp out/*.body /home/user/pocket-tennis-online/players/
