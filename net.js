@@ -22,6 +22,9 @@ export const net = {
   timer: null,
   onData: null,
   onStatus: null,
+  onClose: null, // the link has ended for good
+  onQuiet: null, // true when the other side has gone silent, false when it is heard again
+  heard: 0, beat: null, quiet: false,
 
   get active() { return !!(this.conn && this.conn.open); },
   get idx() { return this.role === 'guest' ? 1 : 0; },
@@ -79,13 +82,15 @@ export const net = {
     c.on('open', () => {
       clearTimeout(this.timer);
       this.onStatus?.('Connected! Starting match…');
+      this.watch(c);
       onOpen?.();
     });
-    c.on('data', d => this.onData?.(d));
+    c.on('data', d => { if (c !== this.conn) return; this.heard = Date.now(); if (this.quiet) { this.quiet = false; this.onQuiet?.(false); } if (d.t !== 'ping') this.onData?.(d); });
     c.on('error', e => this.onStatus?.(`Link error: ${e.type || e.message || e}`));
     c.on('close', () => {
       clearTimeout(this.timer);
       this.onStatus?.('Opponent disconnected.');
+      if (c === this.conn) this.onClose?.();
     });
     if (c.peerConnection) {
       c.peerConnection.oniceconnectionstatechange = () => {
@@ -97,16 +102,27 @@ export const net = {
     }
   },
 
+  // A closed tab does not always say goodbye, so each side sends a small beat and listens for the other's.
+  watch(c) {
+    clearInterval(this.beat); this.heard = Date.now(); this.quiet = false; let was = Date.now();
+    this.beat = setInterval(() => {
+      if (c !== this.conn) return clearInterval(this.beat);
+      const now = Date.now(); if (now - was > 4000) this.heard = now; was = now; // this device was asleep, so start listening afresh
+      this.send({ t: 'ping' }); const gone = now - this.heard;
+      if (gone > 30000) { clearInterval(this.beat); this.onClose?.(); } else if (gone > 6000 && !this.quiet) { this.quiet = true; this.onQuiet?.(true); }
+    }, 1500);
+  },
+
   send(data) {
     if (this.conn?.open) this.conn.send(data);
   },
 
   close() {
     clearTimeout(this.timer);
-    this.timer = null;
-    try { this.conn?.close(); } catch {}
+    this.timer = null; clearInterval(this.beat); this.quiet = false;
+    const c = this.conn; this.conn = null;
+    try { c?.close(); } catch {}
     try { this.peer?.destroy(); } catch {}
-    this.conn = null;
     this.peer = null;
     this.role = null;
     this.code = '';

@@ -190,9 +190,9 @@ const v3 = new V3();
 let M = null, figs = [], cfg = store.get('pt2-cfg', {}), running = false, demo = null;
 const last = n => n.split(' ').slice(-1)[0], PAN = 8, SURF = { clay: 0, grass: 1, hard: 2 };
 function figures(menu = $('menu').hidden === false, kits = null) { figs.forEach(f => f.free(scene)); figs = [cfg.me, cfg.op].map((id, i) => makeFigure(D.players.find(p => p.id === id), cfg.ct, menu ? 1 : 0, kits ? kits[i] : undefined)); }
-function newMatch(score, seedOverride, kits = null) {
+function newMatch(score, seedOverride, kits = null, stats = null) {
   setSeed(seedOverride ?? ((Math.random() * 1e9) | 0)); const c = D.courts.find(q => q.id === cfg.ct);
-  M = new Match({ court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98 }[c.id], players: [cfg.me, cfg.op].map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, tbMode: cfg.ln === 'tb' ? 'tiebreak' : 'standard', assist: cfg.as === 'auto', auto: demo, p2Human: net.active, score, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
+  M = new Match({ court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98 }[c.id], players: [cfg.me, cfg.op].map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, tbMode: cfg.ln === 'tb' ? 'tiebreak' : 'standard', assist: cfg.as === 'auto', auto: demo, p2Human: net.active, score, stats, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
   M.handAt = i => { figs[i].handWorld(v3); const fl = flip(); return { x: v3.x * fl, y: v3.y, z: v3.z * fl }; };
   $('menu').hidden = true; figures(false, kits); figs.forEach((f, i) => { f.onStep = (x, z, sp) => stepped(i, x, z, sp); }); setCourt(c); arena.wipe(); stageFor(false); $('hud').hidden = false; running = true; tape.n = 0; hitAt.length = 0; lp = null; $('photo').decode?.().then(ready, () => {}); close = null; $('hawk').hidden = $('rep').hidden = true; board(); view.snap = true;
   intro = score || demo || cfg.pr || net.active ? 0 : INTRO; $('card').hidden = !intro; if (intro) { $('card').querySelector('b').textContent = `${last(M.p[0].info.name)} v ${last(M.p[1].info.name)}`; $('card').querySelector('span').textContent = arena.photo ? c.name : `${c.name}, ${TIMES[tod(c)].name.toLowerCase()}`; } $('hud').classList.toggle('show', !intro);
@@ -247,7 +247,7 @@ function events() {
       if (e.why === 'out') hawk(false); else if ((e.why === 'winner' || e.why === 'ace') && close?.ok) hawk(true);
       // Highlights: winners, aces, longer rallies and every point that ends a game. The replay follows whoever won the point.
       const clean = e.why === 'winner' || e.why === 'ace'; if (!demo && !net.active && e.why !== 'double' && (cfg.rp === 'all' || cfg.rp === 'on' && (clean || e.game || e.match || e.rally > 5))) want = { w: e.w };
-      const m = M; setTimeout(() => M === m && say(), 1300 / pace()); store.set('pt2-save', M.over ? null : { cfg, score: M.score }); if (M.over) { const done = () => { if (M === m) want || replay ? setTimeout(done, 300) : result(); }; setTimeout(done, 2900); }
+      const m = M; setTimeout(() => M === m && say(), 1300 / pace()); store.set('pt2-save', M.over ? null : { cfg, score: M.score, stats: M.stats }); if (statBox?.isConnected && $('dlg').open) fillStats(statBox); if (M.over) { const done = () => { if (M === m) want || replay ? setTimeout(done, 300) : result(); }; setTimeout(done, 2900); }
     }
   }
   M.events.length = 0;
@@ -369,7 +369,7 @@ function frame(dt) {
           M._sync = M.t;
           net.send({
             t: 'sync', mt: M.t, ph: M.phase, pt: M.phaseT, sx: M.sx, flt: M.fault,
-            hi: M.hits, la: M.last, bn: M.bounces, is: M.isServe, ov: M.over, sc: M.score,
+            hi: M.hits, la: M.last, bn: M.bounces, is: M.isServe, ov: M.over, sc: M.score, ss: M.stats,
             b: [M.ball.x, M.ball.y, M.ball.z, M.ball.vx, M.ball.vy, M.ball.vz, M.ball.wx, M.ball.wy, M.ball.wz, M.ball.held],
             sv: M.serving ? { type: M.serving.type, t: M.serving.t, ch: M.serving.charge, h: M.serving.held } : null,
             p: M.p.map(q => ({
@@ -500,13 +500,23 @@ function pickRow(list, key, then) { const d = el('div', 'seg'); for (const [v, t
 function camPick() { const c = pickRow(CAMS, 'cv', () => { view.snap = true; }); c.hidden = flat(); return [pickRow(VIEWS, 'vw', () => { setCourt(court); c.hidden = flat(); board(); }), c]; }
 // The whole of the last point, from the serve. When it ends the pause menu comes back, so the match goes on only when asked to.
 function lastPoint() { if (!lp || M.over) return []; const b = el('button', 'btn quiet lastpt', 'Watch the last point'); b.onclick = () => { $('dlg').close(); if (replay) { replay.paused = false; endReplay(); } running = true; if (!startReplay(true, true)) pause(); }; return [b]; }
-function pause() { if (!M || !running) return; if (!net.active) running = false; up(); snd.murmur(0.03); dialog(net.active ? `Online Room ${net.code}` : 'Paused', [...lastPoint(), ...camPick(), ...(document.body.classList.contains('kb') ? [para(`Arrow keys move you and aim. W is a lob, A slice, S topspin, D flat. P pauses${flat() ? '' : ' and C changes the camera'}.`)] : [para('Stick: moves you, and aims once you press a button.')]), para('Topspin: safe, hold for more spin. Flat: fast, hold for more speed. Best on a short ball, risky when late.'), para('Slice: low. A longer hold is quicker. Stick down for a drop shot (a lob if they are at the net). Tap twice for a lob.')], 'Resume', () => { running = true; view.snap = true; audioOn(); }, M.practice ? 'Leave practice' : 'Leave match', menu); }
+function pause() { if (!M || !running) return; if (!net.active) running = false; up(); snd.murmur(0.03); const help = el('details', 'help'); help.append(el('summary', '', 'Controls'), ...(document.body.classList.contains('kb') ? [para(`Arrow keys move you and aim. W is a lob, A slice, S topspin, D flat. P pauses${flat() ? '' : ' and C changes the camera'}.`)] : [para('Stick: moves you, and aims once you press a button.')]), para('Topspin: safe, hold for more spin. Risky close to the lines, most of all when late. Flat: fast, hold for more speed. Best on a short ball, risky when late.'), para('Slice: low. A longer hold is quicker. Stick down for a drop shot (a lob if they are at the net). Tap twice for a lob.')); dialog(net.active ? `Online Room ${net.code}` : 'Paused', [...(M.practice ? [] : [statTable()]), ...lastPoint(), ...camPick(), help], 'Resume', () => { running = true; view.snap = true; audioOn(); }, M.practice ? 'Leave practice' : 'Leave match', menu); }
 $('pause').addEventListener('click', pause); document.addEventListener('visibilitychange', () => { if (document.hidden && !net.active) pause(); });
-function result() {
-  if (!M) return; running = false; const s = M.stats, t = document.createElement('table'), w = M.score.sets[0] > M.score.sets[1] ? 0 : 1, row = (n, a, b) => { const r = t.insertRow(), h = document.createElement('th'); h.textContent = n; r.append(h); r.insertCell().textContent = a; r.insertCell().textContent = b; };
-  row('', last(M.p[0].info.name), last(M.p[1].info.name)); row('Sets', ...[0, 1].map(i => M.score.done.map(g => g[i]).join('  '))); row('Winners', ...s.winners); row('Aces', ...s.aces); row('Double faults', ...s.df); row('Errors', ...s.errors); row('Fastest shot', ...s.top.map(v => Math.round(v * 3.6) + ' km/h'));
-  dialog(w === me() ? 'You win' : `${last(M.p[w].info.name)} wins`, [t], net.active ? 'Menu' : 'Play again', () => net.active ? menu() : newMatch(), net.active ? '' : 'Menu', menu);
+// The match so far. Used by the pause menu and at the end; it is refilled after every point while it is on screen.
+function statRows() {
+  const s = M.stats, pc = (a, b) => b ? `${Math.round(a / b * 100)}%` : '-', kmh = v => v ? `${Math.round(v * 3.6)} km/h` : '-', sets = M.score.done.map(g => g).concat(M.over ? [] : [M.score.tb && M.tbMode === 'tiebreak' ? M.score.pts : M.score.games]);
+  return [['', last(M.p[0].info.name), last(M.p[1].info.name)], [M.tbMode === 'tiebreak' ? 'Tiebreak' : M.sets > 1 ? 'Sets' : 'Games', ...[0, 1].map(i => sets.map(g => g[i]).join('  '))], ['Points won', ...s.won], ['Winners', ...s.winners], ['Aces', ...s.aces], ['Double faults', ...s.df], ['Errors (unforced)', ...[0, 1].map(i => `${s.errors[i]} (${s.unforced[i]})`)], ['First serves in', ...[0, 1].map(i => pc(s.in[i], s.serves[i]))], ['Fastest serve', ...s.serve.map(kmh)], ['Fastest shot', ...s.top.map(kmh)]];
 }
+function fillStats(t) { t.replaceChildren(); for (const [n, a, b] of statRows()) { const r = t.insertRow(), h = document.createElement('th'); h.textContent = n; r.append(h); for (const v of [a, b]) r.insertCell().textContent = v; } return t; }
+let statBox = null; const statTable = () => (statBox = fillStats(el('table', 'stats')));
+function result() {
+  if (!M) return; running = false; const w = M.score.sets[0] > M.score.sets[1] ? 0 : 1;
+  dialog(w === me() ? 'You win' : `${last(M.p[w].info.name)} wins`, [statTable()], net.active ? 'Menu' : 'Play again', () => net.active ? menu() : newMatch(), net.active ? '' : 'Menu', menu);
+}
+// Online: the other player left, or nothing has been heard from them for a long time.
+function linkLost() { if (!M || M.over) return; const n = last(M.p[1 - net.idx].info.name); running = false; up(); dialog('Opponent left', [para(`The player using ${n} is no longer connected. The match has ended.`), statTable()], 'Menu', menu, '', null); net.close(); }
+net.onClose = () => { if (M) return linkLost(); if (!lobby) return; lobby = null; net.close(); dialog('Opponent left', [para('The other player left the room.')], 'OK', () => {}, '', null); };
+net.onQuiet = q => { if (!M || M.over) return; $('call').textContent = q ? 'Waiting for opponent\u2026' : ''; $('call').classList.toggle('on', q); callT = q ? 60 : 0; };
 // The menu is a small stage: each .fig box in the page says where a live player stands and how tall.
 let page = 'home', who = 0, part = 'tee', spin = 0, spinV = 0.5, drag = null;
 const shade = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), d = g.createRadialGradient(32, 32, 2, 32, 32, 32); d.addColorStop(0, 'rgba(4,12,28,.62)'); d.addColorStop(1, 'rgba(4,12,28,0)'); g.fillStyle = d; g.fillRect(0, 0, 64, 64);
@@ -581,12 +591,12 @@ for (const f of document.querySelectorAll('.fig')) {
   const end = e => { if (drag?.f !== f) return; const d = e.clientX - drag.x0, i = +f.dataset.f; drag = null; if (page === 'home' && Math.abs(d) < 10) go('players'); else if (page !== 'outfit' && Math.abs(d) > 36) step(i, d < 0 ? 1 : -1); };
   f.addEventListener('pointerup', end); f.addEventListener('pointercancel', () => { drag = null; });
 }
-$('resume').addEventListener('click', () => { const s = store.get('pt2-save', null); if (!s) return; audioOn(); cfg = { ...s.cfg, kit: cfg.kit, pr: false }; setup(); newMatch(s.score); });
+$('resume').addEventListener('click', () => { const s = store.get('pt2-save', null); if (!s) return; audioOn(); cfg = { ...s.cfg, kit: cfg.kit, pr: false }; setup(); newMatch(s.score, undefined, null, s.stats); });
 $('reload').addEventListener('click', () => { $('menu').hidden = true; $('load').hidden = false; $('stage').style.visibility = 'hidden'; document.body.classList.remove('inmenu'); });
 async function open(b, fresh) { parse(b); if (fresh) { for (const k in tex) delete tex[k]; for (const k in mains) delete mains[k]; for (const k in urls) delete urls[k]; for (const k in stills) delete stills[k]; forget(); arena?.dispose(); arena = null; const ok = await keep(b); if (!ok) $('loadtext').textContent = 'This browser won\u2019t keep the file, so you\u2019ll be asked for it again next time.'; } $('stage').style.visibility = ''; setup(); quality(cfg.gq === 'low' ? 0 : 2); menu(); }
 $('file').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; $('loaderr').textContent = ''; $('filebtn').textContent = 'Loading\u2026'; try { await open(await f.arrayBuffer(), true); } catch (x) { $('loaderr').textContent = x.message || 'The file couldn\u2019t be read. Try again.'; } $('filebtn').textContent = 'Choose data file'; e.target.value = ''; });
 layout(); requestAnimationFrame(loop);
-const hot = window.claude?.hot; hot?.snapshot?.(() => ({ live: M && !M.over ? { cfg, score: M.score } : null }));
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ live: M && !M.over ? { cfg, score: M.score, stats: M.stats } : null }));
 let lobby = null;
 function openLobby() {
   const my = net.idx;
@@ -735,7 +745,7 @@ net.onData = d => {
     M.release(1);
   } else if (M && d.t === 'sync' && net.role === 'guest') {
     M.t = d.mt; M.phase = d.ph; M.phaseT = d.pt; M.sx = d.sx; M.fault = d.flt;
-    M.hits = d.hi; M.last = d.la; M.bounces = d.bn; M.isServe = d.is; M.over = d.ov; M.score = d.sc;
+    M.hits = d.hi; M.last = d.la; M.bounces = d.bn; M.isServe = d.is; M.over = d.ov; M.score = d.sc; if (d.ss) M.stats = d.ss;
     const [bx, by, bz, bvx, bvy, bvz, bwx, bwy, bwz, bheld] = d.b;
     if (bheld >= 0 || Math.hypot(bx - M.ball.x, by - M.ball.y, bz - M.ball.z) > 1.8) {
       M.ball.x = bx; M.ball.y = by; M.ball.z = bz; M._tb = null;
@@ -786,7 +796,7 @@ async function start(s) {
   const b = await saved();
   if (b) try {
     await open(b);
-    if (s?.live) { cfg = s.live.cfg; setup(); newMatch(s.live.score); pause(); }
+    if (s?.live) { cfg = s.live.cfg; setup(); newMatch(s.live.score, undefined, null, s.live.stats); pause(); }
     return;
   } catch (x) {
     if (x.old) $('loadtext').textContent = 'The player movements have been corrected, so the game needs the new tennis-data.bin.';
