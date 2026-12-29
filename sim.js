@@ -248,7 +248,12 @@ export class Match {
   }
   tick(dt) {
     this.acc = (this.acc || 0) + dt;
-    while (this.acc >= STEP) { this.acc -= STEP; this.step(STEP); }
+    while (this.acc >= STEP) { this.acc -= STEP; const w = this.was ||= [{}, {}, {}]; for (const i of [0, 1]) { const p = this.p[i], o = w[i]; o.x = p.x; o.z = p.z; o.vx = p.vx; o.vz = p.vz; } Object.assign(w[2], { x: this.ball.x, y: this.ball.y, z: this.ball.z }); this.step(STEP); }
+  }
+  // What to draw. The match moves in fixed steps that never line up with the screen's own, so pictures are taken between the last two steps. i = player, or 2 for the ball.
+  seen(i) {
+    if (!this.was) return null; const u = clamp((this.acc || 0) / STEP, 0, 1), a = this.was[i], b = i < 2 ? this.p[i] : this.ball, o = (this.now ||= [{}, {}, {}])[i], far = Math.hypot(b.x - a.x, b.z - a.z) > (i < 2 ? 0.3 : 1) ? 1 : u;
+    o.t = this.t - STEP * (1 - u); for (const k of i < 2 ? ['x', 'z', 'vx', 'vz'] : ['x', 'y', 'z']) o[k] = lerp(a[k], b[k], far); return o;
   }
   step(dt) {
     this.t += dt; this.phaseT += dt;

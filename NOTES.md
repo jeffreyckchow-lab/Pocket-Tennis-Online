@@ -208,3 +208,13 @@ Jeffrey: "the game zooms in and out depending on my player's position, sometimes
 
 ### Painted sides for Roland Garros and Wimbledon
 With the picture size fixed, these two photos cover only 82% and 86% of a wide phone screen. `sides-01.webp` and `sides-02.webp` hold what lies beyond each side: 264 px left and right of the 1920 px photo, plus 48 px that fade out over it, both strips in one file. They were made with Canva's image generator from the court photo, lined up with the photo by matching features (1 to 3 px off), and matched in colour row by row. The photo itself is untouched. `photoShot()` moves the strips with the photo; if a file does not load, the edges fade into the blurred background as on the other courts. Replays from the low cameras still use the photo alone. To add a court: make the file and add its id to `SIDED` in game.js.
+
+## Smooth, realistic movement (29 December 2026)
+Jeffrey: "Movement are not smooth and realistic enough". Looks only: speed, reach, shots and difficulty are untouched, and the same seeded match gives the same score and positions as before.
+- Vanishing player: a player backing away quickly, before their first ground stroke of the match, was given an invalid angle and disappeared for up to a second at a time. `this.open` was used for two things; the slide now has its own `os` and `sl`.
+- Screen judder: the match moves in 1/120 s steps, which did not line up with the screen on Slow, Relaxed and online. `Match.seen()` gives the picture between two steps, for players, ball and replays.
+- Joins between clips (`settle()`) keep the body's speed as well as its position, and clips are read with a cubic. Looping clips use their true length (`loopLength()`); Federer's run used to drop a frame each cycle.
+- Steps: `study()` measures each footwork clip, then steps are stretched and turned to match the real ground speed and direction. One step counter runs through all footwork. Feet stand only while they keep pace with the ground (`feet()`), and lift when they catch up.
+- Running: hips rise and fall, and the legs keep running through a stroke hit at speed instead of sliding in a fixed stance.
+- Eased instead of switched: the change from return crouch to rally stance (a 38 cm head jump at each serve), split step, slides, head following the ball.
+- Checks: `smooth.mjs` (jumps, foot sliding, judder), `nan.mjs` (vanishing), `miss.mjs` (racket to ball at contact), `film.mjs` (filmstrip), `vid.mjs` (video), `regress.mjs` (practice, replays, 3D). Compare against a copy of the previous version.
