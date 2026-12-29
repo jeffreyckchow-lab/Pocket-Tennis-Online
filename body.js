@@ -28,13 +28,13 @@ const SOFT = `#include <lights_fragment_end>
 float nl = dot(normal, directionalLights[0].direction); reflectedLight.directDiffuse += diffuseColor.rgb * WRAP * smoothstep(-0.45, 0.1, nl) * (1.0 - smoothstep(0.05, 0.6, nl)) * directionalLights[0].color * 0.32;
 #endif
 reflectedLight.indirectDiffuse += diffuseColor.rgb * fr * RIM * vec3(0.8, 0.88, 1.0); }`;
-const SKIN = new THREE.Color(0.8, 0.77, 0.75); // skin and head as dark as on TV
+const SKIN = new THREE.Color(0.98, 0.85, 0.74); // skin and head as on the match photos
 const patch = (m, key, f) => { m.onBeforeCompile = f; m.customProgramCacheKey = () => key; return m; };
 export function bodyMaterials(pack, which, U, noise, face) {
   const skin = patch(new THREE.MeshStandardMaterial({ map: pack.skin, color: SKIN, roughness: 0.52 }), 'skin3', s => {
     s.uniforms.nz = { value: noise }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D nz;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 0.46 + 0.16 * texture2D(nz, vMapUv * 11.0).r;')
-      .replace('#include <lights_fragment_end>', SOFT.replace('WRAP', 'vec3(0.30, 0.11, 0.06)').replace('RIM', '0.12')); });
+      .replace('#include <lights_fragment_end>', SOFT.replace('WRAP', 'vec3(0.30, 0.11, 0.06)').replace('RIM', '0.03')); });
   const kit = patch(new THREE.MeshStandardMaterial({ map: pack.kit[which].t, roughness: 0.92, side: THREE.DoubleSide }), 'kit4', s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; varying float vPart;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = part;');
@@ -44,16 +44,16 @@ vec3 dyed(vec3 lin, vec3 m, vec3 to) { vec3 c = pow(lin, vec3(0.4545)), d = c - 
       .replace('#include <map_fragment>', `#include <map_fragment>
 float tee = step(0.5, vPart) * step(vPart, 1.5), sho = step(1.5, vPart) * step(vPart, 2.5), cloth = max(tee, sho);
 if (tee > 0.5 && dyeOn.x > 0.5) diffuseColor.rgb = dyed(diffuseColor.rgb, teeM, teeC); if (sho > 0.5 && dyeOn.y > 0.5) diffuseColor.rgb = dyed(diffuseColor.rgb, shoM, shoC);
-if (cloth > 0.5) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.9) * 0.82;
+if (cloth > 0.5) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.96) * 0.93;
 if (!gl_FrontFacing) diffuseColor.rgb *= 0.45;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPart > 3.5 && vPart < 4.5 ? 0.62 : 0.93;')
       .replace('#include <lights_fragment_end>', SOFT.replace('WRAP', 'vec3(0.10)').replace('RIM', '0.22')); });
   // The head keeps the player's own picture. Skin, hair and headband each take the light in their own way.
-  const head = patch(new THREE.MeshStandardMaterial({ map: face, color: SKIN, alphaTest: 0.45, side: THREE.DoubleSide }), 'head8', s => { s.uniforms.hairA = { value: pack.hair }; s.uniforms.nz = { value: noise }; s.uniforms.tint = { value: new THREE.Vector3(...pack.tint) }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; varying float vScalp, vShell;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvScalp = saturate((part - 30.0) / 20.0) * step(part, 55.0); vShell = max(0.0, part - 60.0);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D hairA, nz; uniform vec3 tint; varying float vScalp, vShell;')
+  const head = patch(new THREE.MeshStandardMaterial({ map: face, color: SKIN, alphaTest: 0.45, side: THREE.DoubleSide }), 'head9', s => { s.uniforms.hairA = { value: pack.hair }; s.uniforms.nz = { value: noise }; s.uniforms.tint = { value: new THREE.Vector3(...pack.tint) }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; varying float vScalp, vShell;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvScalp = saturate((part - 30.0) / 20.0) * step(part, 55.0); vShell = max(0.0, part - 60.0);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D hairA, nz; uniform vec3 tint; varying float vScalp, vShell;')
     .replace('#include <map_fragment>', `#include <map_fragment>
-vec2 u = vMapUv; float band = step(0.812, u.x) * step(u.y, 0.71), hair = step(0.304, u.x) * step(u.x, 0.515) * step(0.5063, u.y) * step(u.y, 0.68), lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); if (hair > 0.5) { diffuseColor.a = texture2D(hairA, (u * 1024.0 - vec2(300.0, 500.0)) / vec2(230.0, 210.0)).r; diffuseColor.rgb = max(diffuseColor.rgb * tint, vec3(0.013, 0.010, 0.008)); float hs = texture2D(nz, u * vec2(13.0, 40.0)).r * 0.6 + texture2D(nz, u * vec2(27.0, 71.0) + 0.37).r * 0.4; if (vShell > 0.5) diffuseColor.a *= smoothstep(-0.05, 0.10, hs - 0.34 - vShell * 0.075); diffuseColor.rgb *= (0.78 + vShell * 0.14) * (0.7 + 0.6 * hs); } else if (band < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.02, 0.014) * tint, vScalp * 0.92);
+vec2 u = vMapUv; float band = step(0.812, u.x) * step(u.y, 0.71), hair = step(0.304, u.x) * step(u.x, 0.515) * step(0.5063, u.y) * step(u.y, 0.68), lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb /= mix(vec3(1.0), diffuse, band); if (hair > 0.5) { diffuseColor.a = texture2D(hairA, (u * 1024.0 - vec2(300.0, 500.0)) / vec2(230.0, 210.0)).r; diffuseColor.rgb = max(diffuseColor.rgb * tint, vec3(0.013, 0.010, 0.008)); float hs = texture2D(nz, u * vec2(13.0, 40.0)).r * 0.6 + texture2D(nz, u * vec2(27.0, 71.0) + 0.37).r * 0.4; if (vShell > 0.5) diffuseColor.a *= smoothstep(-0.05, 0.10, hs - 0.34 - vShell * 0.075); diffuseColor.rgb *= (0.78 + vShell * 0.14) * (0.7 + 0.6 * hs); } else if (band < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.02, 0.014) * tint, vScalp * 0.92);
 hair = max(hair, (1.0 - band) * smoothstep(0.035, 0.012, lum));`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.56, 0.86, hair), 0.93, band);')
-    .replace('#include <lights_fragment_end>', SOFT.replace('WRAP', 'mix(vec3(0.30, 0.11, 0.06), vec3(0.15), max(hair, band))').replace('RIM', 'mix(0.12, 0.5, hair)')); });
+    .replace('#include <lights_fragment_end>', SOFT.replace('WRAP', 'mix(vec3(0.30, 0.11, 0.06), vec3(0.15), max(hair, band))').replace('RIM', 'mix(0.04, 0.4, hair)')); });
   head.alphaToCoverage = true; return [skin, kit, head];
 }

@@ -157,7 +157,8 @@ def shade(s,extra):
     f=s['F']; n=len(P); a=np.concatenate([f[:,0],f[:,1],f[:,2]]*2); b=np.concatenate([f[:,1],f[:,2],f[:,0],f[:,2],f[:,0],f[:,1]]); A=sp.csr_matrix((np.ones(len(a)),(a,b)),(n,n)); A.data[:]=1; A=sp.diags(1/np.maximum(np.asarray(A.sum(1)).ravel(),1))@A; L=P.copy()
     for _ in range(4): L=A@L
     cv=((L-P)*N).sum(1); edge=np.zeros(n,bool); edge[[v for l in loops(f) for v in l]]=1; cv[edge]=0; cv=A@cv
-    return np.clip((1-.6*o)*(1-np.clip(cv*2.7,-.12,.34)),.45,1.08)
+    for _ in range(3): o=A@o
+    o=np.maximum(0,o-np.percentile(o,40)); return np.clip((1-.45*o)*(1-np.clip(cv*2.4,-.10,.22)),.74,1.06)
 def smoothhead(P,T,Q,I):
     """one round of smoothing over the welded head, so its outline is round and not a polygon"""
     _,wf,wi=np.unique(np.round(P*400).astype(int),axis=0,return_index=True,return_inverse=True); wi=wi.ravel(); W=wi[I]; ok=(W[:,0]!=W[:,1])&(W[:,1]!=W[:,2])&(W[:,0]!=W[:,2]); _,k=np.unique(np.sort(W[ok],1),axis=0,return_index=True); W,I=W[ok][k],I[ok][k]
@@ -223,11 +224,11 @@ def build(pid):
     # the hem of the shirt moves with the shorts below it and always lies outside them
     tr=cKDTree(sh['P']); N_=normals(sh['P'],sh['F'])
     for _ in range(3):
-        d,i=tr.query(tee['P'],k=6); w=1/(d+.02); w/=w.sum(1,keepdims=True); k=sm(11.0,10.1,tee['P'][:,1]); ct=(sh['P'][i]*w[...,None]).sum(1); nn=(N_[i]*w[...,None]).sum(1); nn/=np.maximum(np.linalg.norm(nn,axis=1,keepdims=True),1e-6); g=((tee['P']-ct)*nn).sum(1); tee['P']+=nn*(np.maximum(0,.13-g)*k*(tee['P'][:,1]<10.75))[:,None]
+        d,i=tr.query(tee['P'],k=6); w=1/(d+.02); w/=w.sum(1,keepdims=True); k=sm(11.0,10.1,tee['P'][:,1]); ct=(sh['P'][i]*w[...,None]).sum(1); nn=(N_[i]*w[...,None]).sum(1); nn/=np.maximum(np.linalg.norm(nn,axis=1,keepdims=True),1e-6); g=((tee['P']-ct)*nn).sum(1); tee['P']+=nn*(np.maximum(0,.19-g)*k*(tee['P'][:,1]<10.75))[:,None]
     qh=(sh['Q'][i]*w[...,None]).sum(1)
     for g in 'LR':
-        for b_ in(f'Bip01_{g}_Thigh',): m_=.65*qh[:,BI[b_]]; qh[:,BI[b_]]-=m_; qh[:,BI['Bip01_Pelvis']]+=m_
-    tee['Q']=tee['Q']*(1-k)[:,None]+qh*k[:,None]; relax(tee,10,0); y_=tee['P'][:,1]; tee=clip(tee,y_-(y_.min()+.22)); tee=rim(tee,.07); sh=clip(sh,tee['P'][:,1].min()+.35-sh['P'][:,1])
+        for b_ in(f'Bip01_{g}_Thigh',): m_=.35*qh[:,BI[b_]]; qh[:,BI[b_]]-=m_; qh[:,BI['Bip01_Pelvis']]+=m_
+    tee['Q']=tee['Q']*(1-k)[:,None]+qh*k[:,None]; relax(tee,10,0); y_=tee['P'][:,1]; tee=clip(tee,y_-(y_.min()+.22)); tee=rim(tee,.07); sh=clip(sh,tee['P'][:,1].min()+.40-sh['P'][:,1])
     sh=rim(sh,.07)
     parts+=[tee,sh]
     # ---- shoes and socks
