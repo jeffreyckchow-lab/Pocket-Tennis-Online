@@ -343,3 +343,18 @@ body.inmenu:not(:has(#menu[data-s="home"])) #stage::after{
   transition:opacity .35s ease;
 }
 body.inmenu #stage::after{opacity:1}
+
+/* ---- Match stats, in Pause and at the end ---- */
+#dlg table.stats{margin:0 0 10px;font-size:15px}
+#dlg table.stats td,#dlg table.stats th{padding:3px 8px;white-space:nowrap}
+#dlg table.stats tr:first-child td{font-weight:700}
+#dlg details.help{margin:4px 0 10px;text-align:left}
+#dlg details.help summary{cursor:pointer;padding:8px 0;font-weight:600}
+@media (orientation:landscape) and (max-height:480px){
+  #dlg[open]:has(table.stats){display:grid;grid-template-columns:auto minmax(230px,1fr);column-gap:26px;align-content:start;max-width:min(760px,94vw);max-height:94vh;max-height:94dvh;overflow-y:auto}
+  #dlg:has(table.stats) #db{display:contents}
+  #dlg:has(table.stats) table.stats{grid-column:1;grid-row:1/span 12;align-self:start;margin:0;font-size:14px}
+  #dlg:has(table.stats) table.stats td,#dlg:has(table.stats) table.stats th{padding:3px 8px}
+  #dlg:has(table.stats) > :not(#db),#dlg:has(table.stats) #db > :not(table){grid-column:2}
+  #dlg:has(table.stats) .lastpt{position:static;justify-self:start}
+}

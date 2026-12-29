@@ -188,3 +188,10 @@ To add another: `courts/fit.py` finds the camera from the court lines, `courts/m
 5. `tools/replays.mjs`, `tools/end.mjs`: replays and the end of a match
 
 The scripts expect the working folder `/home/user/pt2` with `src/` and a local copy of three.js in `tools/three/`. They use a simulated browser, so an iPhone still needs a real try.
+
+## Stats, slides, corners and Legend (29 December 2026)
+- Stats: `newStats()` in `sim.js`, table in `statRows()` in `game.js`, shown in Pause and at the end, refilled after every point. For each player, points won = own winners + aces + the other's errors + the other's double faults. "Unforced" = missed from a comfortable position (quality above 0.5) and not a return of serve. Serves no longer count as "Fastest shot". Stats are saved with an unfinished match, and the host sends them to the guest. A tiebreak-only match shows its points (7-5), not 1-0.
+- Slides: `SLIDE` and `GROUND` in `sim.js`. The old test compared clip names with "fh" and "bh", but the names look like "43/forehand", so it never ran. Now one chance per stroke, only when still running sideways at 3 m/s or more just before contact.
+- Corners: `EDGE` in `sim.js`. Spread grows when Topspin (and a little when Flat) is aimed near a line, more when deep, late or running. Aiming about three quarters of the way out stays fairly safe.
+- Legend: fewer errors, quicker read, and `CALM`: less bothered by heavy topspin, longer replies when rushed. Running speed and shot speed limits are unchanged, and it still never reads the stick.
+- Online: `watch()` in `net.js` sends a beat every 1.5 s. After 6 s of silence the game says "Waiting for opponent", after 30 s (or at once if the other player leaves properly) the match ends with a message.

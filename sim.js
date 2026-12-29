@@ -115,6 +115,10 @@ export const CPU = { short: 0.95, base: 0.15, slow: 15.5, slowUp: 0.45, gap: 0.6
 export const RUSH = { from: 1.25, q: 0.45, flat: 0.8 };
 // Holding Topspin adds a little speed and a little risk. Flat: risk on a tap, what a hold adds, how fast it climbs in a bad moment, extra speed when set, then spread up and sideways.
 export const HOLD = { low: 0.25, top: 2.5, topV: 3, risk: 0.3, late: 0.2, heavy: 0.7 }, FLAT = { base: 0.3, hold: 0.3, trouble: 4.2, far: 0.5, q: 2, line: 12.6, set: 0.25, up: 0.008, side: 0.5, slow: 0.13, back: 0.15, ready: 0.12, low: 0.6, deep: 10.5 };
+// Aiming at the corners, Topspin (risk) and Flat (flat): aim closer to a line than `from` (metres from the middle) and the spread grows, more when deep, and much more when late or running.
+export const EDGE = { from: 2.3, full: 3.5, risk: 0.15, late: 1.2, flat: 0.3, free: 0.5 };
+// How much of the trouble caused by a heavy or stretching ball the smartest level shrugs off: control against heavy topspin, and length of a rushed reply.
+export const CALM = { heavy: 0.75, short: 0.35 };
 // Hard limits in m/s from the player's own power settings, whatever the level or the time a button is held.
 export const SET = 0.1; // how much faster a full shot can be when the player is set early
 export const capServe = s => (158 + s.svP * 1.04) / 3.6, capShot = (s, fh) => (fh ? 100 + s.fhP * 0.9 : 95 + s.bhP * 0.9) / 3.6;
@@ -127,6 +131,8 @@ export const FOOTING = { hard: { go: 9.5, stop: 11.5 }, clay: { go: 9.2, stop: 8
 // Serve targets, metres from the centre line and from the net, and the area a returner may wait in.
 export const SERVE = { mid: 2.05, wide: 3.95, tee: 0.22, pull: 0.95, short: 4.2, deep: 5.95 };
 export const RETURN = { x0: 1.4, x1: 5.7, z0: 8.5, z1: 16.4, second: 0.7, lean: 0.8 };
+// Sliding into a stroke: how long before contact it may start, the sideways speed it needs (m/s), then the chance and length in seconds on each surface.
+export const GROUND = /forehand|backhand/, SLIDE = { lead: 0.24, speed: 3, clay: { chance: 0.8, time: 0.36 }, hard: { chance: 0.2, time: 0.24 }, grass: { chance: 0.15, time: 0.2 } };
 export const TURN = { boost: 1.08, fade: 0.42, stop: 0.5, side: 0.38, plant: 0.2, from: 3, brake: 6.8, back: 4.5 };
 export const LEVELS = {
   easy: { name: 'Easy', err: 1.9, pace: 0.8, run: 0.84, react: 0.42, aim: 0.45 },
@@ -136,7 +142,7 @@ export const LEVELS = {
   // Half way: reads the play like Legend some of the time, and still gives away a few errors.
   elite: { name: 'Elite', err: 0.6, pace: 1.08, run: 1.03, react: 0.15, aim: 0.98, smart: 0.8 },
   // Same speed limits as Pro. It reads the play sooner, misses less, and attacks the open court with depth and angle.
-  legend: { name: 'Legend', err: 0.45, pace: 1.1, run: 1.04, react: 0.12, aim: 1, smart: 1 },
+  legend: { name: 'Legend', err: 0.38, pace: 1.1, run: 1.04, react: 0.1, aim: 1, smart: 1 },
 };
 
 export class Player {
@@ -168,6 +174,9 @@ export class Player {
 export const HALF = 0.13, BLOCK = 0.35;
 const touch = (s, fh) => ((fh ? s.volF : s.volB) * 0.7 + s.drop * 0.3) / 50;
 const FOLLOW = 0.85; // seconds of follow-through shown after a stroke
+// won = points, errors = every missed ball except double faults, unforced = the part of those hit from a comfortable position, in = first serves in, serves = service points,
+// serve and top = fastest serve and fastest other shot in m/s. For each player: won = own aces + winners + the other's errors + the other's double faults.
+export const newStats = () => ({ rally: 0, points: 0, shots: 0, won: [0, 0], aces: [0, 0], df: [0, 0], winners: [0, 0], errors: [0, 0], unforced: [0, 0], in: [0, 0], serves: [0, 0], serve: [0, 0], top: [0, 0] });
 export class Match {
   constructor(o) {
     this.court = o.court; const W = o.wind || 0, wa = rnd() * 6.283; Object.assign(air, { rho: o.rho || 1, wx: Math.cos(wa) * W, wz: Math.sin(wa) * W }); this.foot = FOOTING[o.court.surface] || FOOTING.hard; this.p = [new Player(o.players[0], 1, o.clips, o.auto ? LEVELS[o.auto] : null), new Player(o.players[1], -1, o.clips, o.p2Human ? null : LEVELS[o.level || 'medium'])];
@@ -175,7 +184,7 @@ export class Match {
     this.t = 0; this.events = []; this.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
     this.score = { pts: [0, 0], games: [0, 0], sets: [0, 0], done: [], server: rnd() < 0.5 ? 0 : 1, tb: false };
     if (o.score) this.score = o.score;
-    this.stats = { rally: 0, points: 0, aces: [0, 0], df: [0, 0], winners: [0, 0], errors: [0, 0], shots: 0, top: [0, 0] };
+    this.stats = newStats(); if (o.stats) for (const k in this.stats) if (o.stats[k] !== undefined) this.stats[k] = structuredClone(o.stats[k]);
     this.over = false; this.fault = 0; this.setupPoint();
   }
   emit(type, d) { this.events.push({ type, ...d }); }
@@ -289,7 +298,7 @@ export class Match {
   afterHit(i, type, speed, q) {
     this.hitT = this.t; if (this.isServe) this.heavy = 0;
     this.last = i; this.hits++; this.bounces = 0; this.live = true; this.netTouch = false; this.stats.shots++;
-    this.path = this.predict(); this.p[1 - i].split = 0.34; this.stats.top[i] = Math.max(this.stats.top[i], speed);
+    this.path = this.predict(); this.p[1 - i].split = 0.34; { const first = this.isServe && this.hits === 1, st = first ? this.stats.serve : this.stats.top; st[i] = Math.max(st[i], speed); this.easy = !first && this.hits > 2 && q > 0.5; }
     const o = this.p[1 - i]; o.plan = null; o.stroke = null; if (!o.swing?.done) o.swing = null; o.think = o.level ? o.level.react * (1.3 - o.s.reflex / 100) + 0.05 : HUMAN.react; if (o.level && this.isServe && this.hits === 1) o.think = Math.max(o.think, HUMAN.react); o.home = null; o.lost = false; // reading a serve takes the computer as long as it takes you
     if (o.human && o.buffer && (o.held || this.t - o.buffer.t < (o.buffer.type === 'lob' ? 1 : 0.35))) { o.stroke = o.buffer.type; o.charge = 0; o.held = true; }
     o.buffer = null; this.emit('hit', { i, shot: type, speed, q, serve: this.isServe && this.hits === 1 });
@@ -348,14 +357,14 @@ export class Match {
       const n = Math.max(0, this.hits - (why === 'out' || why === 'net' ? 2 : 1)), record = n > this.best; this.best = Math.max(this.best, n); this.phase = 'dead'; this.phaseT = 0; this.deadFor = 1.7;
       for (const p of this.p) { p.stroke = null; p.plan = null; p.home = null; } this.emit('rally', { n, why, record }); return;
     }
-    const st = this.stats, s = this.score; st.points++; st.rally += this.hits;
-    if (why === 'ace') st.aces[w]++; else if (why === 'winner') st.winners[w]++; else if (why !== 'double') st.errors[1 - w]++;
+    const st = this.stats, s = this.score; st.points++; st.rally += this.hits; st.won[w]++; st.serves[this.server]++; if (!this.fault) st.in[this.server]++;
+    if (why === 'ace') st.aces[w]++; else if (why === 'winner') st.winners[w]++; else if (why !== 'double') { st.errors[1 - w]++; if (this.easy) st.unforced[1 - w]++; }
     this.phase = 'dead'; this.phaseT = 0; this.deadFor = 2.6; this.fault = 0; this.isServe = false;
     for (const p of this.p) { p.stroke = null; p.plan = null; p.home = null; }
     const server = this.server; s.pts[w]++; const need = s.tb ? 7 : 4, o = 1 - w; let game = false, set = false;
     if (s.pts[w] >= need && s.pts[w] - s.pts[o] >= 2) {
-      game = true; s.games[w]++; const wasTb = s.tb; s.pts = [0, 0]; s.tb = false; s.server = 1 - s.server;
-      if (this.tbMode === 'tiebreak' && wasTb) { set = true; s.sets[w]++; s.done.push([s.sets[0] ? 1 : 0, s.sets[1] ? 1 : 0]); s.games = [0, 0]; this.deadFor = 4; this.over = true; } else if (wasTb || (s.games[w] >= this.games && s.games[w] - s.games[o] >= 2)) { set = true; s.sets[w]++; s.done.push(s.games); s.games = [0, 0]; this.deadFor = 4; if (s.sets[w] >= this.sets) { this.over = true; } }
+      game = true; s.games[w]++; const wasTb = s.tb, tbPts = s.pts; s.pts = [0, 0]; s.tb = false; s.server = 1 - s.server;
+      if (this.tbMode === 'tiebreak' && wasTb) { set = true; s.sets[w]++; s.done.push(tbPts); s.games = [0, 0]; this.deadFor = 4; this.over = true; } else if (wasTb || (s.games[w] >= this.games && s.games[w] - s.games[o] >= 2)) { set = true; s.sets[w]++; s.done.push(s.games); s.games = [0, 0]; this.deadFor = 4; if (s.sets[w] >= this.sets) { this.over = true; } }
       else if (s.games[0] === this.games && s.games[1] === this.games) s.tb = true;
     } else if (!s.tb && s.pts[0] >= 4 && s.pts[0] === s.pts[1]) s.pts = [3, 3];
     this.p[w].act = 'cheer'; this.p[w].cheer = game || why === 'winner' || why === 'ace';
@@ -439,17 +448,11 @@ export class Match {
     p.vx += ax * k; p.vz += az * k; const sp = Math.hypot(p.vx, p.vz); const stamMax = p.max * (0.86 + 0.14 * p.stam); if (sp > stamMax) { p.vx *= stamMax / sp; p.vz *= stamMax / sp; }
     // Hard stops from speed: a slide on clay, a squeak on a hard court.
     p.slide = Math.max(0, p.slide - dt); p.split = Math.max(0, p.split - dt); if (braking && a * k > lim * 0.9 && sp0 > 3.1 && !(p.slid > this.t)) { p.slid = this.t + 0.9; if (this.court.surface === 'clay') p.slide = 0.36; this.emit('stop', { i, x: p.x, z: p.z, vx: p.vx, vz: p.vz }); }
-    // Selective open-stance slide into groundstrokes (clay most frequent, rare on hard/grass, gated by stretch/speed & cooldown).
-    const sw = p.swing, isGround = sw && !sw.serve && (sw.clip?.key?.startsWith('fh') || sw.clip?.key?.startsWith('bh'));
-    const nearHit = isGround && Math.abs(sw.hitT - this.t) < 0.24 && !sw.done;
-    const wideStretch = Math.abs(p.vx) > 3.55 || Math.abs(p.x) > 3.45;
-    const surfChance = this.court.surface === 'clay' ? 0.62 : this.court.surface === 'hard' ? 0.16 : 0.09;
-    const slideDur = this.court.surface === 'clay' ? 0.36 : this.court.surface === 'hard' ? 0.22 : 0.16;
-    if (nearHit && wideStretch && !(p.slid > this.t) && p.slide <= 0.05 && rnd() < surfChance) {
-      p.slid = this.t + (this.court.surface === 'clay' ? 1.05 : 1.45);
-      p.slide = slideDur;
-      p.openStance = 1;
-      this.emit('stop', { i, x: p.x, z: p.z, vx: p.vx, vz: p.vz });
+    // Open-stance slide into a wide ground stroke: only when still running fast sideways as the ball arrives. One chance per stroke, likeliest on clay.
+    const sw = p.swing, left = sw && !sw.serve && !sw.done && GROUND.test(sw.clip.key) ? sw.hitT - this.t : 9;
+    if (left < SLIDE.lead && !sw.slid) {
+      const fast = Math.abs(p.vx) > SLIDE.speed && Math.abs(p.vx) > Math.abs(p.vz), k = this.court.surface;
+      if (fast) { sw.slid = true; if (p.slide <= 0.05 && rnd() < SLIDE[k].chance) { p.slid = this.t + 1; p.slide = SLIDE[k].time; p.openStance = 1; this.emit('stop', { i, x: p.x, z: p.z, vx: p.vx, vz: p.vz }); } }
     }
     if (p.slide <= 0.02) p.openStance = Math.max(0, (p.openStance || 0) - dt * 4.5);
     // Persistent match stamina: drains on sprints/slides, recovers slowly between points, and gets a real-world-style boost on odd changeovers.
@@ -531,15 +534,16 @@ export class Match {
     const flat = type === 'power' && !volley, inside = clamp((FLAT.line - Math.abs(P.bz)) / 2, 0, 1), trouble = flat || (p.human && type === 'topspin' && !volley) ? this.trouble(p, P, run) + RUSH.flat * Math.max(0, rush - 0.25) : 0; if (flat) err = (0.3 + 0.35 * (1.15 - prec) + 0.35 * (1.05 - cons)) * (L ? 0.55 + 0.45 * L.err : 1) * (FLAT.base + (FLAT.hold * ch)) * (1 + FLAT.trouble * trouble + FLAT.far * (1 - inside) + FLAT.q * (1 - q));
     const early = !volley && S.top > 0 && ch >= 0.5 && type !== 'lob' ? clamp(((p.set || 0) - 0.3) / 0.35, 0, 1) * (p.human ? ch : type === 'power' ? (0.6 + 0.4 * (L.smart || 0)) : 0) : 0; v *= 1 + (flat ? FLAT.set * inside : SET) * early;
     if (p.human && !flat && trouble) err *= 1 + HOLD.late * trouble * (0.4 + 0.6 * ch); if (p.human && type === 'topspin' && !volley) err *= 1 + HOLD.risk * ch;
+    const edge = p.human && (flat || type === 'topspin') && !volley ? clamp((Math.abs(tx) - EDGE.from) / (EDGE.full - EDGE.from), 0, 1) * (0.55 + 0.45 * clamp((depth - 8) / 2.2, 0, 1)) : 0; if (edge) err *= 1 + (flat ? EDGE.flat : EDGE.risk) * edge * (1 + EDGE.late * Math.min(1, trouble));
     if (p.human && !volley && !flat && type !== 'topspin' && ch > 0.5) err *= 1 + 0.9 * (ch - 0.5) * 2 * (1 - clamp((p.set || 0) / 0.3, 0, 1)); // Hitting flat out on the run is a gamble.
     if (p.human && flat) v *= 1 - FLAT.slow * (1 - inside); // from behind the baseline a flat ball has further to go and is hit with a little less pace, not with more mistakes
     if (volley !== 'smash') v = Math.min(v, capShot(sk, fh) * (1 + (flat ? FLAT.set * inside : SET) * early));
     if (p.human && !volley && depth < 7 && S.top > 0) top *= 1.25;
     if (L && L.smart && P.late > 0.1 && !P.kind && S.top > 0 && !S.arc) { v *= 0.94; err *= 1 + 0.8 * L.smart; } // at full stretch even the best levels can only hit back with less pace and less control
-    if (!p.human && !volley) err *= 1 + HOLD.heavy * (this.heavy || 0) * (1 - 0.4 * (L.smart || 0)); this.heavy = p.human && type === 'topspin' && !volley ? ch : 0; // a heavy ball is harder to control for the computer
-    if (!volley && type !== 'drop') depth -= WEAK.short * (type === 'lob' ? 0.3 : 1) * clamp(WEAK.from - q, 0, 0.4); // a stretched or rushed reply drops short, and the other player can step in
+    if (!p.human && !volley) err *= 1 + HOLD.heavy * (this.heavy || 0) * (1 - CALM.heavy * (L.smart || 0)); this.heavy = p.human && type === 'topspin' && !volley ? ch : 0; // a heavy ball is harder to control for the computer
+    if (!volley && type !== 'drop') depth -= WEAK.short * (1 - CALM.short * (L?.smart || 0)) * (type === 'lob' ? 0.3 : 1) * clamp(WEAK.from - q, 0, 0.4); // a stretched or rushed reply drops short, and the other player can step in
     if (this.practice && !p.human) err *= 0.45;
-    tx += gauss() * err * (flat ? FLAT.side : p.human ? 0.34 : 0.62); if (p.human && !flat && q > 0.4) tx = clamp(tx, -3.9, 3.9); depth += gauss() * err * (p.human && depth < 7 ? 0.5 : 0.95); if (p.human && !flat && q > 0.4 && depth > 11.3) depth = 11.3 + (depth - 11.3) * (type === 'topspin' ? 0.55 + 0.45 * ch : 0.55); const tz = -p.side * Math.max(1.4, depth);
+    tx += gauss() * err * (flat ? FLAT.side : p.human ? 0.34 : 0.62); if (p.human && !flat && q > 0.4 && edge < EDGE.free) tx = clamp(tx, -3.9, 3.9); depth += gauss() * err * (p.human && depth < 7 ? 0.5 : 0.95); if (p.human && !flat && q > 0.4 && depth > 11.3) depth = 11.3 + (depth - 11.3) * (type === 'topspin' ? 0.55 + 0.45 * ch : 0.55); const tz = -p.side * Math.max(1.4, depth);
     const s = solveShot(b, tx, tz, v, top, side, margin, S.arc && !(volley && !half && type === 'drop') ? S.arc : 0); s.el += gauss() * (half ? 0.011 : flat ? FLAT.up : 0.0045) * err;
     launch(b, s); this.isServe = false; p.stroke = null; p.plan = null; p.held = false;
     p.net = !!((volley && !half) || (Math.abs(p.z) < (p.human ? 8.5 : 7.5)) || (!p.human && type !== 'drop' && Math.abs(p.z) < 9.5 && rnd() < sk.net / 90)); p.home = null;
