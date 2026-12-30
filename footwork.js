@@ -16,8 +16,8 @@ export class Steps {
     const sp = Math.hypot(o.vx, o.vz), moving = sp > 0.35, dx = moving ? o.vx / sp : 0, dz = moving ? o.vz / sp : 0, side = Math.abs(dx * o.lx + dz * o.lz);
     // Stride: quick and short when shuffling, longer and slower when walking between points.
     const walk = o.mode === 'walk', w = o.w + (walk ? 0 : 0.045 * Math.min(4, sp) * side), cyc = walk ? clamp((0.55 + 0.12 * sp) / Math.max(0.4, sp), 0.5, 1.1) : o.mode === 'adjust' ? 0.3 : mix(0.46, 0.31, clamp(sp / 3.4, 0, 1));
-    let s = sp * cyc; if (side > 0.5) s = Math.min(s, 2 * w - 0.12); const T = clamp(walk ? cyc * 0.42 : cyc * 0.46, 0.11, 0.4), lift = walk ? 0.07 : 0.03 + 0.014 * sp;
-    const rest = (g, k = 0) => [o.x + o.vx * k + o.lx * g * w + o.fx * (o.fore || 0) * g, o.z + o.vz * k + o.lz * g * w + o.fz * (o.fore || 0) * g];
+    let s = sp * cyc; if (side > 0.5) s = Math.min(s, 2 * w - 0.12); const go = walk || sp > 3.5 ? 0 : o.start || 0, T = clamp((walk ? cyc * 0.42 : cyc * 0.46) * (1 - 0.3 * go), 0.11, 0.4), lift = walk ? 0.07 : 0.03 + 0.014 * sp + 0.03 * go;
+    const rest = (g, k = 0) => [o.x + (o.sx || 0) + o.vx * k + o.lx * g * w + o.fx * (o.fore || 0) * g, o.z + (o.sz || 0) + o.vz * k + o.lz * g * w + o.fz * (o.fore || 0) * g];
     const pair = [['L', this.L, 1], ['R', this.R, -1]];
     if (o.hop) { for (const [, f] of pair) this.go(f, 0.23 + (f === this.L ? 0.02 : 0) * (o.hopSide || 0), 0.055); this.hop = true; }
     if (o.stance) { // set the back foot first, then the front one
@@ -29,6 +29,7 @@ export class Steps {
         const other = k === 'L' ? this.R : this.L; if (f.sw || f.set || (o.stance && other.set && o.left < 0.2)) continue; const gap = Math.hypot(f.x - other.x, f.z - other.z); if (other.sw && !(moving && other.t > other.T * (gap > 1 ? 0.2 : 0.55))) continue;
         const [rx, rz] = rest(g), ex = f.x - rx, ez = f.z - rz, off = ex * dx + ez * dz, far = Math.hypot(ex, ez); let need = moving ? Math.max(-off - s / 2, (Math.abs(ex * dz - ez * dx) - 0.26), far - s / 2 - 0.2, off < 0 ? gap - 1.12 : -1) : far - 0.15;
         need = Math.max(need, ((other.x - f.x) * o.lx + (other.z - f.z) * o.lz) * g - 0.06 - (far < 0.12 ? 9 : 0)); // never stand with crossed feet
+        if (go > 0.3 && (dx * o.lx + dz * o.lz) * g > -0.3 && !f.sw && off < 0.06) need = Math.max(need, 0.02 - off + 0.1 * go); // setting off: the foot on that side goes with the body, not after it
         if (need > worst) { worst = need; pick = f; }
       }
       // Light feet: while waiting, one foot now and then lifts and settles a few centimetres away.
@@ -40,7 +41,7 @@ export class Steps {
       if (o.skid) { const q = o.stance[k], u = 1 - Math.exp(-dt * 11); f.x += (q.x - f.x) * u + o.vx * dt * (1 - u); f.z += (q.z - f.z) * u + o.vz * dt * (1 - u); f.h += (0 - f.h) * u; f.sw = false; f.set = true; f.pitch *= 1 - u; continue; }
       if (!f.sw) { f.h = 0; f.pitch = Math.max(0, f.pitch - dt * 3.5); continue; }
       f.t += dt; const u = clamp(f.t / f.T, 0, 1), left = Math.max(0, f.T - f.t); let tx, tz;
-      if (f.fix) { tx = f.tx; tz = f.tz; } else { const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2; tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
+      if (f.fix) { tx = f.tx; tz = f.tz; } else { const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2 * (1 - 0.7 * go); tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
       const e = ease(u); f.x = mix(f.fx, tx, e); f.z = mix(f.fz, tz, e); f.h = f.fh * (1 - e) + Math.sin(Math.PI * Math.pow(u, 0.85)) * f.lift; f.pitch = Math.sin(Math.PI * Math.min(1, u * 1.25)) * clamp(0.15 + Math.hypot(tx - f.fx, tz - f.fz) * 0.6, 0.15, 0.6);
       if (u >= 1) { f.sw = false; f.h = 0; f.fh = 0; down++; f.nx = f.nz = 0; o.land?.(f); }
     }
