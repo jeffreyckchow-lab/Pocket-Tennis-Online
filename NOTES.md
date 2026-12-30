@@ -229,3 +229,12 @@ Jeffrey: "Movement are not smooth and realistic enough". Looks only: speed, reac
 - Running: hips rise and fall, and the legs keep running through a stroke hit at speed instead of sliding in a fixed stance.
 - Eased instead of switched: the change from return crouch to rally stance (a 38 cm head jump at each serve), split step, slides, head following the ball.
 - Checks: `smooth.mjs` (jumps, foot sliding, judder), `nan.mjs` (vanishing), `miss.mjs` (racket to ball at contact), `film.mjs` (filmstrip), `vid.mjs` (video), `regress.mjs` (practice, replays, 3D). Compare against a copy of the previous version.
+
+## Paris Masters, Beijing, Shanghai (30 December 2026)
+Jeffrey: "i want to add more courts to the game. Paris open, Beijing Open, Shanghai Open", "no need make 3D for these courts", "just the photo court suffice". "Paris open" was read as the indoor Rolex Paris Masters, since Roland Garros was already in.
+- `courts.js` lists them (ids 11, 12, 13). Pictures are `photo-NN.jpg` and `photo-NN-s.jpg` next to the page, not in the data file, because each device keeps its saved copy of that file. `parse()` in game.js adds them to the courts and gives them the plain net of the Laver Cup court.
+- `photoOnly` courts always use the photo, also with 3D stadium chosen; the Photo / 3D switch is hidden on them.
+- Pictures: made from recent TV stills. Paris and Beijing cleaned with Canva's image generator, Shanghai by hand (`make3.py`), players, score boxes, net and most sponsor signs taken off. The court lines are repainted from the fitted camera, so calls match the picture. Scripts and originals: `/mnt/project-files/pocket-tennis-online/new-courts/`.
+- Court speed (`speed`) follows the 2026 court pace figures: Paris 47.9 (fast), Shanghai 43.3 (a little quicker than medium). Beijing has no published figure found; it was reported as slower than every tour stop but Indian Wells and Los Cabos in 2025. The step from those to the game's own scale is an estimate.
+- Menus: nine courts. The row on the home page scrolls sideways on phones, five in a row on larger screens.
+- Checks: `newc.mjs` (match and low replay cameras), `newlive.mjs` (rally, pause, menus), `match3.mjs` (computer matches).

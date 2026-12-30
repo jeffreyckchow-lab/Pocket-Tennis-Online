@@ -13,6 +13,10 @@ export const VENUES = {
   '04': { city: 'NEW YORK', kind: 2, in: '#2b5ca8', out: '#4a8560', wall: '#12264d', sign: '#ffffff', seat: '#27457c', stand: '#8b94a3', roof: '#cfd6df', crowd: ['#ffffff', '#1c2a48', '#c8d0da', '#b8343a', '#3e6db5', '#e9e2d2', '#4c4f57', '#e2b04a'], sun: [-12, 20, 5], tint: '#fff3e2', kids: '#2f6bd0', judge: '#1a2c55', chair: '#12264d', wind: 1.5 },
   '06': { city: 'INDIAN WELLS', kind: 2, in: '#453f86', out: '#5b8f52', wall: '#1c4031', sign: '#f1efe6', seat: '#35563f', stand: '#b3a28c', roof: '#ddd5c6', crowd: ['#ffffff', '#f3ead2', '#d8e2ea', '#2c3b52', '#e2b04a', '#c9574a', '#8fb0c9', '#e9c7c9'], sun: [-10, 24, 5], tint: '#fff4dc', kids: '#3f74b8', judge: '#22314a', chair: '#1c4031', wind: 1.1 },
   '10': { city: 'LAVER CUP', kind: 2, in: '#1d1f24', out: '#5a5b62', wall: '#101217', sign: '#ffffff', seat: '#24262c', stand: '#3a3c43', roof: '#2a2c32', crowd: ['#ffffff', '#2b4c9b', '#b8343a', '#c8ccd4', '#23262e', '#4c4f57', '#8a93a5', '#e2d8c8'], sun: [-9, 23, 6], tint: '#f4f7ff', kids: '#2a2c33', judge: '#1a1c22', chair: '#17191e', wind: 0, indoor: true },
+  // Photo only: these three have no stadium of their own.
+  '11': { city: 'PARIS', kind: 2, in: '#3f8068', out: '#4b4c57', wall: '#0d3b2a', sign: '#ffffff', seat: '#1c2a26', stand: '#4a4f58', roof: '#8a909a', crowd: ['#ffffff', '#23262e', '#c8ccd4', '#b8343a', '#4c4f57', '#2b4c9b', '#8a93a5', '#e2d8c8'], sun: [-9, 23, 6], tint: '#f4f7ff', kids: '#2a2c33', judge: '#1d2536', chair: '#0d3b2a', wind: 0, indoor: true },
+  '12': { city: 'BEIJING', kind: 2, in: '#3a78b8', out: '#3f9fe0', wall: '#5b5f63', sign: '#ffffff', seat: '#3a5f8f', stand: '#4a4f58', roof: '#8a909a', crowd: ['#ffffff', '#23262e', '#c8ccd4', '#b8343a', '#4c4f57', '#2b4c9b', '#8a93a5', '#e2d8c8'], sun: [-9, 23, 6], tint: '#fffaf2', kids: '#6db8e8', judge: '#1d2536', chair: '#5b5f63', wind: 0.9 },
+  '13': { city: 'SHANGHAI', kind: 2, in: '#3f5480', out: '#5a9a60', wall: '#3d7a48', sign: '#ffffff', seat: '#2b4c9b', stand: '#4a4f58', roof: '#8a909a', crowd: ['#ffffff', '#23262e', '#c8ccd4', '#b8343a', '#4c4f57', '#2b4c9b', '#8a93a5', '#e2d8c8'], sun: [-9, 23, 6], tint: '#fff8ee', kids: '#3f8a7c', judge: '#1d2536', chair: '#3d7a48', wind: 0.5 },
 };
 export const TIMES = {
   day: { name: 'Day', sunI: 3.3, hemi: 1.5, sky: ['#2f74c4', '#9cc8ec', '#e4eef4'], ground: '#b7a58e', env: 0.7, exp: 0.98, glow: 0 },
@@ -221,6 +225,9 @@ export const PLAN = {
   '04': { wall: 80, left: [190, 80, 0, 243], right: [735, 80, 960, 303], top: 18, cards: [[205, 268, 93, 222], [180, 242, 163, 255], [108, 138, 125, 158], [150, 177, 80, 122], [18, 65, 193, 231], [58, 95, 160, 205]] },
   '06': { wall: 113, left: [85, 145, 0, 208], right: [870, 142, 960, 210], top: 26, cards: [[90, 137, 210, 267], [130, 184, 218, 258], [745, 850, 134, 262], [822, 910, 243, 304], [78, 98, 115, 148], [864, 885, 118, 152], [0, 34, 212, 262]] },
   '10': { wall: 117, left: [85, 122, 0, 209], right: [868, 119, 960, 214], top: 20, cards: [[18, 105, 137, 288], [0, 52, 250, 332], [873, 916, 122, 178], [914, 960, 160, 222], [902, 960, 226, 272], [817, 881, 245, 283], [78, 127, 70, 121]] },
+  '11': { wall: 100, left: [250, 102, 0, 254], right: [712, 100, 960, 243], top: 12, cards: [[750, 806, 90, 203], [806, 834, 160, 208], [846, 874, 163, 200], [826, 908, 186, 250], [102, 134, 122, 178], [0, 118, 148, 240]] },
+  '12': { wall: 91, left: [156, 122, 0, 257], right: [780, 125, 960, 285], top: 24, cards: [[160, 228, 110, 240], [146, 170, 186, 214], [76, 145, 220, 302], [145, 172, 245, 265], [226, 266, 62, 104], [680, 720, 62, 104]] },
+  '13': { wall: 83, left: [144, 88, 0, 178], right: [816, 88, 960, 176], top: 20, cards: [[220, 268, 52, 87], [268, 288, 38, 84], [660, 678, 38, 84], [768, 838, 78, 225], [832, 866, 133, 190], [815, 925, 190, 258], [910, 960, 235, 278], [140, 202, 163, 222], [0, 95, 130, 215]] },
 };
 export function photoStage(c, img) {
   img = { src: img, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height }; // the picture's own size, not the size it is shown at
@@ -270,6 +277,9 @@ const PHOTO = {
   '04': { suns: [[[17, 14, 2], 2.9, 0.9, 2.2]], hemi: 1.6, env: 0.6, dark: 0.46 },
   '06': { suns: [[[-15, 17, -3], 3.3, 1, 1.5]], hemi: 1.75, env: 0.6, dark: 0.55 },
   '10': { suns: [[[-14, 21, 11], 1.35, 0.5, 2.6], [[15, 21, 11], 1.2, 0.45, 2.6], [[2, 22, -16], 1.0, 0.36, 3]], hemi: 1.6, env: 0.35, dark: 0.7 },
+  '11': { suns: [[[-14, 21, 11], 1.3, 0.5, 2.6], [[15, 21, 11], 1.2, 0.45, 2.6], [[2, 22, -16], 1.0, 0.36, 3]], hemi: 1.5, env: 0.35, dark: 0.7 },
+  '12': { suns: [[[-9, 20, 9], 1.8, 0.45, 4.5]], hemi: 2.1, env: 0.7, dark: 0.5 }, // bright cloud
+  '13': { suns: [[[-8, 22, 8], 1.6, 0.42, 4.5]], hemi: 1.95, env: 0.6, dark: 0.5 }, // open roof, no direct sun
 };
 let blob = null; const soft = () => { if (blob) return blob; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(0.45, 'rgba(0,0,0,.45)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return blob = new THREE.CanvasTexture(c); };
 export class PhotoCourt {
