@@ -238,3 +238,17 @@ Jeffrey: "i want to add more courts to the game. Paris open, Beijing Open, Shang
 - Court speed (`speed`) follows the 2026 court pace figures: Paris 47.9 (fast), Shanghai 43.3 (a little quicker than medium). Beijing has no published figure found; it was reported as slower than every tour stop but Indian Wells and Los Cabos in 2025. The step from those to the game's own scale is an estimate.
 - Menus: nine courts. The row on the home page scrolls sideways on phones, five in a row on larger screens.
 - Checks: `newc.mjs` (match and low replay cameras), `newlive.mjs` (rally, pause, menus), `match3.mjs` (computer matches).
+
+## Serves nobody could return (30 December 2026)
+Jeffrey, on Legend: "Sometimes their serve has no aiming marks on my court, and go straight through when my player didn't move, even I tried to move to receive".
+- `predict()` looked at the ball's height at the end of the step in which it passed the net, `stepBall()` at the net itself. A quick serve drops several centimetres in one step, so some good serves were forecast into the net: no landing mark, no plan to hit the ball, and with a shot button held the stick did nothing. Now both measure at the net.
+- About 3% of Legend's serves that landed in, 5% of Pro's and 6% of the person's own (the computer froze the same way). Every one was an ace, more than half of all aces. The flight, speeds and difficulty settings are unchanged.
+- If there is no plan for the ball, the stick now moves the player even with a button held.
+- Not a rule about who serves: rally shots go wide more often in the computer's service games (3.9% against 2.8% on Legend) because more of them are hit on the run (26% against 18%).
+- Checks: `ghost.mjs` (serves forecast wrongly, should be 0), `servemark.mjs` (mark and movement in the real page), `wide.mjs` (where rally shots go, by server).
+
+### Easier returns and steadier running shots against the computer
+Jeffrey, on the wrong guess and the wide rally shots above: "Fix them and merge". Both are for a person playing the computer (`SOLO` in `sim.js`); online rules are unchanged.
+- Return of serve: with "Runs to the ball" on, the player goes to the serve even while the stick is still held to one side, as online. While the server is swinging, guessing a side is a lean (`lean`, 2.4 m/s), not a sprint. Turning and grip stay normal: the full online help left Legend without a single ace.
+- Rally shots hit on the run spread less sideways (`steady`). Length and net misses are unchanged.
+- Simulated on Legend: aces after guessing 0.6 s early 45% to 6%, at the last moment about 40% to 1%. Rally shots going wide 3.9% to 2.6% when the computer serves, 2.8% to about 1.7% when the person serves. Points won on the computer's serve about the same when waiting (15%), and 7% to 14% when guessing.
