@@ -16,8 +16,8 @@ export class Steps {
     const sp = Math.hypot(o.vx, o.vz), moving = sp > 0.35, dx = moving ? o.vx / sp : 0, dz = moving ? o.vz / sp : 0, side = Math.abs(dx * o.lx + dz * o.lz);
     // Stride: quick and short when shuffling, longer and slower when walking between points.
     const walk = o.mode === 'walk', w = o.w + (walk ? 0 : 0.045 * Math.min(4, sp) * side), cyc = walk ? clamp((0.55 + 0.12 * sp) / Math.max(0.4, sp), 0.5, 1.1) : o.mode === 'adjust' ? 0.3 : mix(0.46, 0.31, clamp(sp / 3.4, 0, 1));
-    let s = sp * cyc; if (side > 0.5) s = Math.min(s, 2 * w - 0.12); const T = clamp(walk ? cyc * 0.42 : cyc * 0.46, 0.11, 0.4), lift = walk ? 0.07 : 0.03 + 0.014 * sp;
-    const rest = (g, k = 0) => [o.x + o.vx * k + o.lx * g * w + o.fx * (o.fore || 0) * g, o.z + o.vz * k + o.lz * g * w + o.fz * (o.fore || 0) * g];
+    let s = sp * cyc; if (side > 0.5) s = Math.min(s, 2 * w - 0.12); const go = walk || sp > 3.5 ? 0 : o.start || 0, T = clamp((walk ? cyc * 0.42 : cyc * 0.46) * (1 - 0.3 * go), 0.11, 0.4), lift = walk ? 0.07 : 0.03 + 0.014 * sp + 0.03 * go;
+    const rest = (g, k = 0) => [o.x + (o.sx || 0) + o.vx * k + o.lx * g * w + o.fx * (o.fore || 0) * g, o.z + (o.sz || 0) + o.vz * k + o.lz * g * w + o.fz * (o.fore || 0) * g];
     const pair = [['L', this.L, 1], ['R', this.R, -1]];
     if (o.hop) { for (const [, f] of pair) this.go(f, 0.23 + (f === this.L ? 0.02 : 0) * (o.hopSide || 0), 0.055); this.hop = true; }
     if (o.stance) { // set the back foot first, then the front one
@@ -29,6 +29,7 @@ export class Steps {
         const other = k === 'L' ? this.R : this.L; if (f.sw || f.set || (o.stance && other.set && o.left < 0.2)) continue; const gap = Math.hypot(f.x - other.x, f.z - other.z); if (other.sw && !(moving && other.t > other.T * (gap > 1 ? 0.2 : 0.55))) continue;
         const [rx, rz] = rest(g), ex = f.x - rx, ez = f.z - rz, off = ex * dx + ez * dz, far = Math.hypot(ex, ez); let need = moving ? Math.max(-off - s / 2, (Math.abs(ex * dz - ez * dx) - 0.26), far - s / 2 - 0.2, off < 0 ? gap - 1.12 : -1) : far - 0.15;
         need = Math.max(need, ((other.x - f.x) * o.lx + (other.z - f.z) * o.lz) * g - 0.06 - (far < 0.12 ? 9 : 0)); // never stand with crossed feet
+        if (go > 0.3 && (dx * o.lx + dz * o.lz) * g > -0.3 && !f.sw && off < 0.06) need = Math.max(need, 0.02 - off + 0.1 * go); // setting off: the foot on that side goes with the body, not after it
         if (need > worst) { worst = need; pick = f; }
       }
       // Light feet: while waiting, one foot now and then lifts and settles a few centimetres away.
@@ -40,7 +41,7 @@ export class Steps {
       if (o.skid) { const q = o.stance[k], u = 1 - Math.exp(-dt * 11); f.x += (q.x - f.x) * u + o.vx * dt * (1 - u); f.z += (q.z - f.z) * u + o.vz * dt * (1 - u); f.h += (0 - f.h) * u; f.sw = false; f.set = true; f.pitch *= 1 - u; continue; }
       if (!f.sw) { f.h = 0; f.pitch = Math.max(0, f.pitch - dt * 3.5); continue; }
       f.t += dt; const u = clamp(f.t / f.T, 0, 1), left = Math.max(0, f.T - f.t); let tx, tz;
-      if (f.fix) { tx = f.tx; tz = f.tz; } else { const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2; tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
+      if (f.fix) { tx = f.tx; tz = f.tz; } else { const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2 * (1 - 0.7 * go); tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
       const e = ease(u); f.x = mix(f.fx, tx, e); f.z = mix(f.fz, tz, e); f.h = f.fh * (1 - e) + Math.sin(Math.PI * Math.pow(u, 0.85)) * f.lift; f.pitch = Math.sin(Math.PI * Math.min(1, u * 1.25)) * clamp(0.15 + Math.hypot(tx - f.fx, tz - f.fz) * 0.6, 0.15, 0.6);
       if (u >= 1) { f.sw = false; f.h = 0; f.fh = 0; down++; f.nx = f.nz = 0; o.land?.(f); }
     }
@@ -50,13 +51,15 @@ export class Steps {
 }
 
 // Stance for a ground stroke, from how the player gets to the ball. 1 = open, 0 = neutral, -1 = closed.
-// out = metres still to go towards the hitting side, inn = metres to go forward, speed = metres per second towards the hitting side, r = 0 to 1, fixed for this stroke.
+// out = metres still to go towards the hitting side, inn = metres to go forward, speed = metres per second towards the hitting side, r = 0 to 1, fixed for this stroke,
+// need = metres per second it takes to get there in time. With time a backhand steps across; hurried, there is only time to plant the outside foot.
 const OPEN = { federer: 0.45, nadal: 0.7, djokovic: 0.7, alcaraz: 0.72, sinner: 0.72, wawrinka: 0.55 }; // how often a forehand is open when there is a choice
-export function stanceFor({ id, wing, hands, out, inn, speed, r }) {
+export function stanceFor({ id, wing, hands, out, inn, speed, r, need = 0, slide }) {
   const wide = out > 0.9 || speed > 1.8, step = inn > 0.55;
+  if (slide) return wing === 'fh' ? 1 : hands === 1 ? (need > 3.6 || r < 0.35 ? 0.75 : -0.6) : 0.9; // slides go in off the outside leg; a one-hander also slides across
   if (wing === 'fh') return wide ? 0.95 : step ? (r < 0.75 ? 0.05 : 0.5) : r < (OPEN[id] ?? 0.6) ? 0.8 : r < 0.92 ? 0.25 : -0.2;
-  if (hands === 1) return wide ? (r < 0.85 ? -0.7 : 0.4) : step ? -0.15 : r < 0.12 ? 0.5 : -0.3; // a one-handed backhand steps across
-  return wide ? (r < 0.55 ? 0.8 : -0.65) : step ? -0.05 : r < 0.35 ? 0.6 : 0;
+  if (hands === 1) return wide ? (r < (need > 3.6 ? 0.5 : 0.88) ? -0.7 : 0.5) : step ? -0.15 : r < 0.12 ? 0.5 : -0.3; // a one-handed backhand steps across
+  return wide ? (r < (need > 3.6 ? 0.85 : 0.6) ? 0.8 : -0.65) : step ? -0.05 : r < 0.35 ? 0.6 : 0;
 }
 // The angle of the line between the feet for that stance: 0 = level with the net, 90 degrees = pointing at it.
 export const stanceAngle = s => (s > 0 ? mix(66, 12, s) : mix(66, 112, -s)) * Math.PI / 180;
