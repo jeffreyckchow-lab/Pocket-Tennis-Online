@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Match, LEVELS, setSeed, COURT, fly } from './sim.js';
 import { Figure, bodyMesh, bodyMaterial, kitUniforms, forget, UNIT } from './figure.js';
+import { MORE } from './courts.js';
 import { Arena, PhotoCourt, Dust, VENUES, TIMES, noise, HZ } from './arena.js';
 import * as snd from './sound.js';
 import { net } from './net.js';
@@ -20,7 +21,7 @@ async function keep(buf) { try { const d = await db(); await new Promise((ok, no
 let D = null, base = 0, buf = null;
 const bytes = ([o, n]) => new Uint8Array(buf, base + o, n);
 const arr = (T, [o, n]) => new T(buf, base + o, n / T.BYTES_PER_ELEMENT);
-const url = (r, type) => URL.createObjectURL(new Blob([bytes(r)], { type }));
+const url = (r, type) => typeof r === 'string' ? r : URL.createObjectURL(new Blob([bytes(r)], { type }));
 function parse(b) {
   const v = new DataView(b);
   if (b.byteLength < 100 || String.fromCharCode(...new Uint8Array(b, 0, 4)) !== 'TWP1') throw new Error('That isn\u2019t the tennis data file. Choose the file named tennis-data.bin.');
@@ -28,7 +29,7 @@ function parse(b) {
   try { h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))); } catch { throw new Error('The data file is damaged or incomplete. Copy it to your phone again, then choose it here.'); }
   for (const p of h.players || []) if (p.id === 'sinner') p.height = 191; // the data file has his old height, 188
   if (!(h.v >= 2)) throw Object.assign(new Error('That is the earlier data file. Choose the new tennis-data.bin, which has the corrected player movements.'), { old: true });
-  buf = b; base = 8 + n; D = h;
+  buf = b; base = 8 + n; D = h; const net = (h.courts.find(c => c.id === '10') || h.courts[0]).net; h.courts.push(...MORE.map(c => ({ ...c, net })));
   for (const k in D.clips) {
     const c = D.clips[k]; c.quat = arr(Int16Array, c.q); c.rootp = arr(Float32Array, c.root); c.rpp = arr(Float32Array, c.rp);
     const f = arr(Float32Array, c.head); c.head = Array.from({ length: c.n }, (_, i) => [f[i * 3], f[i * 3 + 1], f[i * 3 + 2]]);
@@ -139,7 +140,7 @@ function sides(id) {
   if (id === sideId) return; sideId = id; document.body.classList.remove('sided'); if (!id) return;
   const im = new Image(), u = `sides-${id}.webp`; im.onload = () => { if (sideId !== id) return; $('sl').style.backgroundImage = $('sr').style.backgroundImage = `url(${u})`; document.body.classList.add('sided'); }; im.onerror = () => { if (sideId === id) sideId = ''; }; im.src = u;
 }
-const flat = () => cfg.vw !== '3d'; // photo courts unless the 3D stadiums are chosen
+const flat = () => cfg.vw !== '3d' || !!court?.photoOnly; // photo courts unless the 3D stadiums are chosen; some courts have only a photo
 const tod = c => VENUES[c.id].indoor ? 'night' : cfg.td; // an indoor court always has the lights on
 function setCourt(c) {
   if (replay) endReplay();
@@ -198,7 +199,7 @@ const last = n => n.split(' ').slice(-1)[0], PAN = 8, SURF = { clay: 0, grass: 1
 function figures(menu = $('menu').hidden === false, kits = null) { figs.forEach(f => f.free(scene)); figs = [cfg.me, cfg.op].map((id, i) => makeFigure(D.players.find(p => p.id === id), cfg.ct, menu ? 1 : 0, kits ? kits[i] : undefined)); }
 function newMatch(score, seedOverride, kits = null, stats = null) {
   setSeed(seedOverride ?? ((Math.random() * 1e9) | 0)); const c = D.courts.find(q => q.id === cfg.ct);
-  M = new Match({ court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98 }[c.id], players: [cfg.me, cfg.op].map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, tbMode: cfg.ln === 'tb' ? 'tiebreak' : 'standard', assist: cfg.as === 'auto', auto: demo, p2Human: net.active, score, stats, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
+  M = new Match({ court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98, '11': 0.98, '12': 0.99, '13': 0.97 }[c.id], players: [cfg.me, cfg.op].map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, tbMode: cfg.ln === 'tb' ? 'tiebreak' : 'standard', assist: cfg.as === 'auto', auto: demo, p2Human: net.active, score, stats, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
   M.handAt = i => { figs[i].handWorld(v3); const fl = flip(); return { x: v3.x * fl, y: v3.y, z: v3.z * fl }; };
   $('menu').hidden = true; figures(false, kits); figs.forEach((f, i) => { f.onStep = (x, z, sp) => stepped(i, x, z, sp); }); setCourt(c); arena.wipe(); stageFor(false); $('hud').hidden = false; running = true; tape.n = 0; hitAt.length = 0; lp = null; $('photo').decode?.().then(ready, () => {}); close = null; $('hawk').hidden = $('rep').hidden = true; board(); view.snap = true;
   intro = score || demo || cfg.pr || net.active ? 0 : INTRO; $('card').hidden = !intro; if (intro) { $('card').querySelector('b').textContent = `${last(M.p[0].info.name)} v ${last(M.p[1].info.name)}`; $('card').querySelector('span').textContent = arena.photo ? c.name : `${c.name}, ${TIMES[tod(c)].name.toLowerCase()}`; } $('hud').classList.toggle('show', !intro);
@@ -224,7 +225,7 @@ function events() {
   const k = SURF[M.court.surface], fl = flip(), my = me();
   for (const e of M.events) {
     if (e.type === 'hit') {
-      const s = e.speed > 33 ? 'str' : e.speed > 22 ? 'med' : 'low', v = { '01': 'rg', '02': 'u1', '03': 'ao', '04': 'u1', '06': 'ao', '10': 'u1' }[M.court.id], n = 1 + (Math.random() * (s === 'low' ? 5 : 10) | 0);
+      const s = e.speed > 33 ? 'str' : e.speed > 22 ? 'med' : 'low', v = { '01': 'rg', '02': 'u1', '03': 'ao', '04': 'u1', '06': 'ao', '10': 'u1', '11': 'u1', '12': 'ao', '13': 'u1' }[M.court.id], n = 1 + (Math.random() * (s === 'low' ? 5 : 10) | 0);
       const farH = e.i !== my; snd.play(`${v}_hit_${s}${n}`, farH ? 0.62 : 0.95, 0.97 + Math.random() * 0.06, M.ball.x * fl / PAN, farH ? 1 : 0); trailCut = true; if (e.serve) hitAt.length = 0; hitAt.push({ t: M.t, i: e.i }); if (M.practice) board(); snd.murmur(0.06); squash = 0.04;
       if (e.speed > 28) {
         flashT = 0.07; flashS = 0.22 + Math.min(0.14, (e.speed - 28) * 0.012);
@@ -502,7 +503,7 @@ function dialog(title, body, a, onA, b, onB) { $('dt').textContent = title; $('d
 const para = t => { const p = document.createElement('p'); p.textContent = t; return p; };
 // Court view and, for the 3D stadiums, the camera. Both can change in the middle of a match.
 function pickRow(list, key, then) { const d = el('div', 'seg'); for (const [v, t] of list) { const b = el('button', '', t); b.setAttribute('aria-pressed', cfg[key] === v); b.onclick = () => { if (cfg[key] === v) return; cfg[key] = v; keepCfg(); for (const c of d.children) c.setAttribute('aria-pressed', c === b); then(); running = true; frame(0.0001); running = false; }; d.append(b); } return d; }
-function camPick() { const c = pickRow(CAMS, 'cv', () => { view.snap = true; }); c.hidden = flat(); return [pickRow(VIEWS, 'vw', () => { setCourt(court); c.hidden = flat(); board(); }), c]; }
+function camPick() { const c = pickRow(CAMS, 'cv', () => { view.snap = true; }); c.hidden = flat(); const v = pickRow(VIEWS, 'vw', () => { setCourt(court); c.hidden = flat(); board(); }); v.hidden = !!court.photoOnly; return [v, c]; }
 // The whole of the last point, from the serve. When it ends the pause menu comes back, so the match goes on only when asked to.
 function lastPoint() { if (!lp || M.over) return []; const b = el('button', 'btn quiet lastpt', 'Watch the last point'); b.onclick = () => { $('dlg').close(); if (replay) { replay.paused = false; endReplay(); } running = true; if (!startReplay(true, true)) pause(); }; return [b]; }
 function pause() { if (!M || !running) return; if (!net.active) running = false; up(); snd.murmur(0.03); const help = el('details', 'help'); help.append(el('summary', '', 'Controls'), ...(document.body.classList.contains('kb') ? [para(`Arrow keys move you and aim. W is a lob, A slice, S topspin, D flat. P pauses${flat() ? '' : ' and C changes the camera'}.`)] : [para('Stick: moves you, and aims once you press a button.')]), para('Topspin: safe, hold for more spin. Risky close to the lines, most of all when late. Flat: fast, hold for more speed. Best on a short ball, risky when late.'), para('Slice: low. A longer hold is quicker. Stick down for a drop shot (a lob if they are at the net). Tap twice for a lob.')); dialog(net.active ? `Online Room ${net.code}` : 'Paused', [...(M.practice ? [] : [statTable()]), ...lastPoint(), ...camPick(), help], 'Resume', () => { running = true; view.snap = true; audioOn(); }, M.practice ? 'Leave practice' : 'Leave match', menu); }
@@ -569,7 +570,7 @@ function setup() {
   for (const i of [0, 1]) $('st' + i).replaceChildren(...[['Serve', 'svP'], ['Forehand', 'fhP'], ['Backhand', 'bhP'], ['Speed', 'speed'], ['Net', 'net']].map(([t, k]) => { const v = info(i).skill[k] | 0, d = el('div', 'bar', t), b = el('i'); b.style.setProperty('--v', Math.min(100, v / 62 * 100) + '%'); d.append(b); return d; }));
   $('ct').replaceChildren(...D.courts.map(c => { const b = el('button', 'court'), im = el('img'); im.src = flat() || c.id > '04' ? urls['t' + c.id] ||= url(c.thumb, 'image/jpeg') : `court-${c.id}.jpg`; im.alt = ''; b.append(im, el('b', '', c.name), el('span', '', c.surface[0].toUpperCase() + c.surface.slice(1))); b.dataset.v = c.id; b.setAttribute('aria-pressed', cfg.ct === c.id); b.onclick = () => { cfg.ct = c.id; keepCfg(); setCourt(c); figures(true); stageFor(true); setup(); }; return b; }));
   if ($('qcourts')) {
-    const order = ['02', '01', '03', '04', '06', '10'];
+    const order = ['02', '01', '03', '04', '06', '10', '11', '12', '13'];
     const allCourts = [...order.map(id => D.courts.find(c => c.id === id)).filter(Boolean), ...D.courts.filter(c => !order.includes(c.id))];
     $('qcourts').replaceChildren(...allCourts.map(c => {
       const b = el('button', 'qc'), im = el('img');
@@ -580,9 +581,10 @@ function setup() {
       b.onclick = () => { cfg.ct = c.id; keepCfg(); setCourt(c); figures(true); stageFor(true); setup(); };
       return b;
     }));
+    const q = $('qcourts'), on = q.querySelector('[aria-pressed=true]'); if (on) q.scrollLeft = on.offsetLeft - q.offsetLeft - (q.clientWidth - on.offsetWidth) / 2; // the row can be wider than the screen
   }
   chips('lv', Object.entries(LEVELS).map(([k, l]) => [k, l.name]), 'lv'); chips('ln', LN, 'ln'); chips('sp', [['slow', 'Slow'], ['easy', 'Relaxed'], ['real', 'Real time']], 'sp'); chips('as', [['auto', 'Runs to the ball'], ['self', 'I move']], 'as');
-  chips('vw', VIEWS, 'vw'); $('tdrow').hidden = $('cvrow').hidden = flat(); chips('cv', CAMS, 'cv'); chips('gq', [['auto', 'Auto'], ['high', 'High'], ['low', 'Light']], 'gq'); chips('rp', [['all', 'Every point'], ['on', 'Highlights'], ['off', 'Off']], 'rp'); chips('td', Object.entries(TIMES).map(([k, t]) => [k, t.name]), 'td');
+  chips('vw', VIEWS, 'vw'); $('vw').parentElement.hidden = !!court.photoOnly; $('tdrow').hidden = $('cvrow').hidden = cfg.vw !== '3d'; chips('cv', CAMS, 'cv'); chips('gq', [['auto', 'Auto'], ['high', 'High'], ['low', 'Light']], 'gq'); chips('rp', [['all', 'Every point'], ['on', 'Highlights'], ['off', 'Off']], 'rp'); chips('td', Object.entries(TIMES).map(([k, t]) => [k, t.name]), 'td');
   outfit(); const v = store.get('pt2-save', null); $('resume').hidden = !v; if (v?.score) $('resume').textContent = `Continue, ${v.score.games[0]}-${v.score.games[1]}`;
 }
 const start1 = pr => { audioOn(); cfg.pr = pr; keepCfg(); newMatch(); };
