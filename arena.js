@@ -265,12 +265,12 @@ export function photoStage(c, img) {
 // Light read off each court photo: where the shadows of the chair, the umpire and the ball kids fall, how long and how soft they are.
 // sun = [direction, strength, how dark its shadow is, how soft]. Floodlit courts have several, so players throw a few faint shadows, as on television.
 const PHOTO = {
-  '01': { suns: [[[-5, 20, 9], 1.7, 0.42, 5]], hemi: 2.1, env: 0.75, dark: 0.5 }, // thin cloud over Paris
+  '01': { suns: [[[-5, 20, 9], 1.7, 0.42, 5]], hemi: 2.2, env: 0.75, dark: 0.5 }, // thin cloud over Paris
   '02': { suns: [[[21, 11, 1.5], 3.1, 1, 1.8]], hemi: 1.35, env: 0.6, dark: 0.5 }, // late sun from the right
-  '03': { suns: [[[-15, 21, 12], 1.35, 0.5, 2.6], [[16, 21, 10], 1.15, 0.42, 2.6], [[-3, 22, -16], 1.1, 0.34, 3]], hemi: 1.1, env: 0.5, dark: 0.62 },
-  '04': { suns: [[[17, 14, 2], 2.9, 0.9, 2.2]], hemi: 1.4, env: 0.6, dark: 0.46 },
-  '06': { suns: [[[-15, 17, -3], 3.3, 1, 1.5]], hemi: 1.15, env: 0.6, dark: 0.55 },
-  '10': { suns: [[[-14, 21, 11], 1.35, 0.5, 2.6], [[15, 21, 11], 1.2, 0.45, 2.6], [[2, 22, -16], 1.0, 0.36, 3]], hemi: 0.85, env: 0.35, dark: 0.7 },
+  '03': { suns: [[[-15, 21, 12], 1.35, 0.5, 2.6], [[16, 21, 10], 1.15, 0.42, 2.6], [[-3, 22, -16], 1.1, 0.34, 3]], hemi: 1.75, env: 0.5, dark: 0.62 },
+  '04': { suns: [[[17, 14, 2], 2.9, 0.9, 2.2]], hemi: 1.6, env: 0.6, dark: 0.46 },
+  '06': { suns: [[[-15, 17, -3], 3.3, 1, 1.5]], hemi: 1.75, env: 0.6, dark: 0.55 },
+  '10': { suns: [[[-14, 21, 11], 1.35, 0.5, 2.6], [[15, 21, 11], 1.2, 0.45, 2.6], [[2, 22, -16], 1.0, 0.36, 3]], hemi: 1.6, env: 0.35, dark: 0.7 },
 };
 let blob = null; const soft = () => { if (blob) return blob; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(0.45, 'rgba(0,0,0,.45)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return blob = new THREE.CanvasTexture(c); };
 export class PhotoCourt {
