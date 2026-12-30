@@ -189,9 +189,18 @@ def build(pid):
         for sd,sg in(('L',1),('R',-1)):
             w=Q[:,BI[f'Bip01_{sd}_UpperArm']].copy(); t=sm(2.5,3.9,np.abs(P[:,0])); Q[:,BI[f'Bip01_{sd}UpArmTwist']]+=w*(1-t); Q[:,BI[f'Bip01_{sd}UpArmTwist1']]+=w*t; Q[:,BI[f'Bip01_{sd}_UpperArm']]=0
         return Q
-    drop=lambda p:.30*np.exp(-((np.abs(p[:,0])-2.25)/.62)**2)*sm(14.9,15.7,p[:,1])
-    trap=lambda p:C.get('trap',.26)*np.exp(-((np.abs(p[:,0])-1.0)/.5)**2)*sm(14.6,15.5,p[:,1])*sm(16.6,16.0,p[:,1])
-    P=pose(V,W_,M); P[:,1]-=drop(P)*(P[:,1]<16.3); P[:,1]+=trap(P); hc=np.array([0,17.0,.45]); hw=P[:,1]>16.2; Q=armsplit(P,G(W_))
+    drop=lambda p:C.get('drop',.16)*np.exp(-((np.abs(p[:,0])-2.25)/.62)**2)*sm(14.9,15.7,p[:,1])
+    trap=lambda p:C.get('trap',.24)*np.exp(-((np.abs(p[:,0])-1.0)/.5)**2)*sm(14.6,15.5,p[:,1])*sm(16.6,16.0,p[:,1])
+    B_=C.get('bulk',1.)
+    def bulk(p):
+        # athletic build: fuller deltoids, upper arms and chest than the base mesh (measured by wid.py against the original model)
+        p=p.copy(); y=p[:,1]; ax=np.abs(p[:,0]); t=sm(11.4,13.2,y)*sm(15.9,15.0,y)*sm(2.9,1.6,ax); p[:,0]*=1+(.03*B_)*t; p[:,2]=.35+(p[:,2]-.35)*(1+.07*B_*t)
+        for sg,g in((1,'L'),(-1,'R')):
+            a=GJ[f'Bip01_{g}_UpperArm']-[0,.22,0]; e=GJ[f'Bip01_{g}_Forearm']-[0,.08,0]; h_=GJ[f'Bip01_{g}_Hand']
+            for u,v,ks,vs in((a,e,(-.35,.0,.18,.5,.85,1.1),C.get('arm',(0,.27,.32,.25,.10,0))),(e,h_,(-.1,.05,.3,.7,.95),(0,.08,.12,.06,0))):
+                d=v-u; ln=np.linalg.norm(d); d=d/ln; q=(p-u)@d; k=np.interp(q/ln,ks,vs)*B_*(p[:,0]*sg>1.0)*(y>12.6)*sm(1.15,2.0,ax); c=u+np.outer(q,d); w=p-c; f=np.ones((len(p),3)); f[:,1]+=k; f[:,2]+=k*.75; p=c+w*f
+        return p
+    P=bulk(pose(V,W_,M)); P[:,1]-=drop(P)*(P[:,1]<16.3); P[:,1]+=trap(P); hc=np.array([0,17.0,.45]); hw=P[:,1]>16.2; Q=armsplit(P,G(W_))
     # ---- skin
     suit=proxy('proxies/outfit_male_casualsuit04.pack',V); hid=np.zeros(len(P),bool); hid[suit['hide']]=1; hid[(P[:,1]<9.3)&(np.abs(P[:,0])<3)]=0; hid[P[:,1]<1.35]=1; hid[(np.abs(P[:,0])<2.95)&(P[:,1]>9.3)&(P[:,1]<14.75)]=1; hid[(np.abs(P[:,0])>2.2)&(np.abs(P[:,0])<2.95)]=1
     b=[F[j] for j in GR['body'] if not all(hid[i] for i in F[j][0])]; PS=P.copy(); ax_=np.abs(P[:,0]); kk=.5*sm(4.1,3.6,ax_)*(ax_>2.2)*(P[:,1]>13)
@@ -200,7 +209,7 @@ def build(pid):
     body=soup(PS,Q,[f[0] for f in b],[f[1] for f in b],VT,0); mhuv=VT.copy(); body['mh']=0; body['uv']=skinuv(VT,None); skin_src=dict(body); skin_src['uv0']=mhuv
     L=mhface(P)
     # ---- shirt and shorts
-    sp,sq=pose(suit['P'],suit['W'],M),armsplit(pose(suit['P'],suit['W'],M),G(suit['W'])); vtop=1-suit['uv'][:,1]; top=[np.mean([vtop[i] for i in u])<.40 for u in suit['U']]
+    sp,sq=bulk(pose(suit['P'],suit['W'],M)),armsplit(pose(suit['P'],suit['W'],M),G(suit['W'])); vtop=1-suit['uv'][:,1]; top=[np.mean([vtop[i] for i in u])<.40 for u in suit['U']]
     sub=lambda w:[(f,u) for f,u,t in zip(suit['F'],suit['U'],top) if t==w]
     _,wf,wi=np.unique(np.round(suit['P']*500).astype(int),axis=0,return_index=True,return_inverse=True); wi=wi.ravel(); print('welded',len(wi),'to',len(wf))
     def cloth(w,part): 
@@ -209,7 +218,7 @@ def build(pid):
     bf=[F[j][0] for j in GR['body']]; bp=P[:13380]; bq=Q[:13380]
     p=tee['P']; p[:,1]-=drop(p); p[:,1]+=trap(p); lo_=p[:,1].min(); p[:,1]-=C.get('long',.85)*sm(11.6,lo_,p[:,1])
     for sg,g in((1,'L'),(-1,'R')):
-        a_=GJ[f'Bip01_{g}_UpperArm']-[0,.2,0]; d_=GJ[f'Bip01_{g}_Forearm']-a_; ln=np.linalg.norm(d_); d_=d_/ln; t_=(p-a_)@d_; k=.20*sm(.35,1.5,t_)*(p[:,0]*sg>2.1); c_=a_+np.outer(t_,d_); p+=(p-c_)*k[:,None]
+        a_=GJ[f'Bip01_{g}_UpperArm']-[0,.2,0]; d_=GJ[f'Bip01_{g}_Forearm']-a_; ln=np.linalg.norm(d_); d_=d_/ln; t_=(p-a_)@d_; k=.10*sm(.35,1.5,t_)*(p[:,0]*sg>2.1); c_=a_+np.outer(t_,d_); p+=(p-c_)*k[:,None]; p+=np.outer(np.maximum(0,t_-.25)*C.get('sleeve',.75)*(p[:,0]*sg>2.1),d_)
     pin=sm(15.0,15.5,p[:,1])*sm(2.4,1.5,np.abs(p[:,0])); hang('tee',tee,bp,bq,bf,pin,C.get('loose',1.13))
     relax(tee,14,3)
     hemE={}
@@ -244,22 +253,24 @@ def build(pid):
     hd=proxy(f"proxies/hair_{C['hair']}.pack",V); hs=soup(pose(hd['P'],hd['W'],M),G(hd['W']),hd['F'],hd['U'],hd['uv'],3); hs['uv'][:,1]=1-hs['uv'][:,1]; scalp=cKDTree(P[:13380][hw[:13380]]); SP=P[:13380][hw[:13380]]
     grow=C.get('hairscale',(1,1,1)); d,i=scalp.query(hs['P']); hs['P']=SP[i]+(hs['P']-SP[i])*C.get('puff',1); hs['P']=hc+(hs['P']-hc)*np.array(grow)
     hj=json.load(open(X+pid+'.head.json')); hP,hN,hT,hS,hW=[np.array(hj[k],float).reshape(-1,n) for k,n in(('position',3),('normal',3),('uv',2),('skinIndex',4),('skinWeight',4))]; hI=np.array(hj['index']).reshape(-1,3); ce=hP[hI].mean(1); tt=np.array([part(*hT[f].mean(0)) for f in hI]); hI=hI[(ce[:,1]>14.5)&(np.abs(ce[:,0])<1.8)&~np.isin(tt,('tee','limb'))]
-    hQ=np.zeros((len(hP),len(BN))); np.add.at(hQ,(np.repeat(np.arange(len(hP)),4),hS.astype(int).ravel()),hW.ravel()); hhead=smoothhead(hP,hT,hQ,hI)
+    hQ=np.zeros((len(hP),len(BN))); np.add.at(hQ,(np.repeat(np.arange(len(hP)),4),hS.astype(int).ravel()),hW.ravel()); bnd=(hT[hI][:,:,0]>.812).all(1)&(hT[hI][:,:,1]<.71).all(1); hhead=smoothhead(hP,hT,hQ,hI[~bnd])
+    if bnd.any(): # headband and cap keep their own clean edges
+        z=hI[bnd]; k_=len(hhead['P']); hhead['P']=np.concatenate([hhead['P'],hP]); hhead['Q']=np.concatenate([hhead['Q'],hQ]); hhead['F']=np.concatenate([hhead['F'],z+k_]); hhead['U']=np.concatenate([hhead['U'],z+len(hhead['uv'])]); hhead['uv']=np.concatenate([hhead['uv'],hT]); hhead=compact(hhead)
     k_h=1-(1-C.get('head',.94))*sm(15.2,16.2,hhead['P'][:,1])[:,None]; hc_=np.array([0,16.0,.25])
     # soft edge of the hair: skin-coloured borders of the hair patch go, and its lower ends thin out like sideburns
     HB=(300,500,530,710); base=np.asarray(Image.open(X+pid+'-default.webp').convert('RGBA')).astype(float)/255; hf=hhead['uv'][hhead['U']].mean(1)*1024; m_=(hf[:,0]>HB[0])&(hf[:,0]<HB[2])&(hf[:,1]>HB[1])&(hf[:,1]<HB[3]); hp_=dict(hhead); hp_['F'],hp_['U']=hhead['F'][m_],hhead['U'][m_]
-    ti,B=raster(hp_,1024); yy,xx=np.nonzero(ti>=0); t=ti[yy,xx]; p=(hp_['P'][hp_['F'][t]]*B[yy,xx][...,None]).sum(1); up_=(hP[:,1]>16.2)&(hP[:,1]<17.6); ear=up_&(np.abs(hP[:,0])>np.abs(hP[up_][:,0]).max()-.10); ey_=hP[ear][:,1]; rg=np.random.default_rng(4); ns=gaussian_filter(rg.random((1024,1024)),(.7,.7)); ns=(ns-ns.mean())/ns.std(); lum=gaussian_filter(base[...,:3]@[.3,.6,.1],.8); sk=np.median(lum[900:1000,320:400]); hA=sm(sk*.90,sk*.62,lum+ns*.035); low=np.ones((1024,1024)); sb=C.get('burn',ey_.mean()+.05); low[yy,xx]=np.where(p[:,2]>.05+hP[ear][:,2].mean(),sm(sb-.05,sb+.30,p[:,1]+ns[yy,xx]*.05),1); mk_=ti>=0; low=dilate(low,mk_); hA=hA*low*base[...,3]; HA=hA[HB[1]:HB[3],HB[0]:HB[2]]; Image.fromarray((np.clip(HA,0,1)*255+.5).astype('u1')).resize((460,420),3).convert('RGB').save(OUT+pid+'-hairA.webp',quality=85); print('ear',ey_.min().round(2),ey_.max().round(2),'burn',round(float(sb),2),'hair',HA.mean().round(2))
+    ti,B=raster(hp_,1024); yy,xx=np.nonzero(ti>=0); t=ti[yy,xx]; p=(hp_['P'][hp_['F'][t]]*B[yy,xx][...,None]).sum(1); up_=(hP[:,1]>16.2)&(hP[:,1]<17.6); ear=up_&(np.abs(hP[:,0])>np.abs(hP[up_][:,0]).max()-.10); ey_=hP[ear][:,1]; rg=np.random.default_rng(4); ns=gaussian_filter(rg.random((1024,1024)),(2.6,.55)); ns=(ns-ns.mean())/ns.std(); lum=gaussian_filter(base[...,:3]@[.3,.6,.1],.8); sk=np.median(lum[900:1000,320:400]); hA=sm(sk*.90,sk*.62,lum+ns*.03); low=np.ones((1024,1024)); sb=C.get('burn',ey_.mean()+.05); low[yy,xx]=np.where(p[:,2]>.05+hP[ear][:,2].mean(),sm(sb-.05,sb+.30,p[:,1]+ns[yy,xx]*.03),1); mk_=ti>=0; low=dilate(low,mk_); hA=hA*low*base[...,3]; HA=hA[HB[1]:HB[3],HB[0]:HB[2]]; Image.fromarray((np.clip(HA,0,1)*255+.5).astype('u1')).resize((460,420),3).convert('RGB').save(OUT+pid+'-hairA.webp',quality=85); print('ear',ey_.min().round(2),ey_.max().round(2),'burn',round(float(sb),2),'hair',HA.mean().round(2))
     # scalp under the hair takes the hair's colour, so no skin shines through
     hz=np.nonzero(hA[yy,xx]>.6)[0]; d,_=cKDTree(p[hz]).query(hhead['P'],k=1); onhair=np.zeros(len(hhead['P']),bool); onhair[hp_['F'].ravel()]=1; hhead['scalp']=(~onhair)*sm(.30,.12,d)*sm(17.55,17.85,hhead['P'][:,1]); q_=hhead['P']; t_=(onhair|(hhead['scalp']>.3)); hv=q_[onhair&(q_[:,1]>17.6)]
     if not C.get('cap'): # hair as a dome over the skull, not a box
-        c0=np.array([0,17.35,(hv[:,2].max()+hv[:,2].min())/2]); R0=np.array([np.percentile(np.abs(hv[:,0]),97)*1.02,(hv[:,1].max()-17.35)*C.get('hairlow',.95),(hv[:,2].max()-hv[:,2].min())/2]); d_=(q_-c0)/R0; r_=np.maximum(np.linalg.norm(d_,axis=1),.3); g_=(1/r_-1)*C.get('dome',.6)*t_*sm(17.55,18.0,q_[:,1]); q_+= (q_-c0)*np.minimum(0,g_)[:,None]
+        c0=np.array([0,17.35,(hv[:,2].max()+hv[:,2].min())/2]); R0=np.array([np.percentile(np.abs(hv[:,0]),97)*1.02,(hv[:,1].max()-17.35)*C.get('hairlow',.95),(hv[:,2].max()-hv[:,2].min())/2]); d_=(q_-c0)/R0; r_=np.maximum(np.linalg.norm(d_,axis=1),.3); g_=(1/r_-1)*C.get('dome',.45)*t_*sm(17.55,18.0,q_[:,1]); q_+= (q_-c0)*np.minimum(0,g_)[:,None]
     q_[:,0]*=1-(1-C.get('narrow',.94))*sm(15.2,16.2,q_[:,1]); hhead['P']=hc_+(q_-hc_)*k_h
     # strands: thin layers over the hair, each with fewer hairs than the one below
     fl=onhair[hhead['F']].all(1); bandv=(hhead['uv'][:,0]>.812)&(hhead['uv'][:,1]<.71); bf_=bandv[hhead['U']].all(1); bt=hhead['P'][np.unique(hhead['F'][bf_])] if bf_.any() else np.array([[9,99,9.]]); db,_=cKDTree(bt).query(hhead['P'][hhead['F']].mean(1)); fl&=db>(.30 if not C.get('cap') else .22)
     if C.get('cap'): fl&=hhead['P'][hhead['F']][:,:,1].max(1)<17.45
     hF,hU=hhead['F'][fl],hhead['U'][fl]; shells=[]; hN_=normals(hhead['P'],hhead['F']); ln_=C.get('strand',.05); comb=np.array(C.get('comb',(0,.25,-.35)))
-    for a_ in range(1,4):
-        z=dict(hhead); z.pop('scalp'); z['P']=hhead['P']+(hN_*a_+comb*a_*a_*.35)*ln_*(.35+.65*sm(17.3,18.1,hhead['P'][:,1]))[:,None]; z['F'],z['U']=hF,hU; z['part']=60+a_; shells.append(compact(z))
+    for a_ in range(1,3):
+        z=dict(hhead); z.pop('scalp'); z['P']=hhead['P']+(hN_*a_+comb*a_*a_*.35)*ln_*(.25+.75*sm(17.3,18.1,hhead['P'][:,1]))[:,None]; z['F'],z['U']=hF,hU; z['part']=60+a_; shells.append(compact(z))
     # ---- eyes: the picture of the face is laid over them from the front
     ey=proxy('proxies/eyes_low-poly.pack',V); es=soup(pose(ey['P'],ey['W'],M),G(ey['W']),ey['F'],ey['U'],ey['uv'],0); keep=(es['P'][es['F']][:,:,2].mean(1)>es['P'][:,2].mean()); es['F'],es['U']=es['F'][keep],es['F'][keep]; ex=(-.62,.62,L['eyeL'][1]-.2,L['eyeL'][1]+.2); es['uv']=np.stack([(es['P'][:,0]-ex[0])/(ex[1]-ex[0])*.24+.01,(ex[3]-es['P'][:,1])/(ex[3]-ex[2])*.0775+.76],1); es=compact(es); eyes=es
     # ==== pictures
