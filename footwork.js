@@ -21,13 +21,14 @@ export class Steps {
     const pair = [['L', this.L, 1], ['R', this.R, -1]];
     if (o.hop) { for (const [, f] of pair) this.go(f, 0.23 + (f === this.L ? 0.02 : 0) * (o.hopSide || 0), 0.055); this.hop = true; }
     if (o.stance) { // set the back foot first, then the front one
-      for (const [k, f] of pair) { const q = o.stance[k], lead = k === o.stance.first ? 0.36 : 0.2, far = Math.hypot(f.x - q.x, f.z - q.z); f.tx = q.x; f.tz = q.z; if (o.left < lead && !f.set) { f.set = true; if (far > 0.05) this.go(f, clamp(o.left - 0.02, 0.09, k === o.stance.first ? 0.19 : 0.17), 0.035 + 0.05 * Math.min(1, far), true); } }
+      for (const [k, f] of pair) { const q = o.stance[k], lead = k === o.stance.first ? 0.27 : 0.17, far = Math.hypot(f.x - q.x, f.z - q.z); f.tx = q.x; f.tz = q.z; if (o.left < lead && !f.set) { f.set = true; if (far > 0.05) this.go(f, clamp(o.left - 0.02, 0.09, k === o.stance.first ? 0.19 : 0.17), 0.035 + 0.05 * Math.min(1, far), true); } }
     } else { this.L.set = this.R.set = false; }
     if (!o.skid && !this.hop) {
       let pick = null, worst = 0;
       for (const [k, f, g] of pair) {
         const other = k === 'L' ? this.R : this.L; if (f.sw || f.set || (o.stance && other.set && o.left < 0.2)) continue; const gap = Math.hypot(f.x - other.x, f.z - other.z); if (other.sw && !(moving && other.t > other.T * (gap > 1 ? 0.2 : 0.55))) continue;
-        const [rx, rz] = rest(g), ex = f.x - rx, ez = f.z - rz, off = ex * dx + ez * dz, far = Math.hypot(ex, ez), need = moving ? Math.max(-off - s / 2, (Math.abs(ex * dz - ez * dx) - 0.26), far - s / 2 - 0.2, off < 0 ? gap - 1.12 : -1) : far - 0.15;
+        const [rx, rz] = rest(g), ex = f.x - rx, ez = f.z - rz, off = ex * dx + ez * dz, far = Math.hypot(ex, ez); let need = moving ? Math.max(-off - s / 2, (Math.abs(ex * dz - ez * dx) - 0.26), far - s / 2 - 0.2, off < 0 ? gap - 1.12 : -1) : far - 0.15;
+        need = Math.max(need, ((other.x - f.x) * o.lx + (other.z - f.z) * o.lz) * g - 0.06 - (far < 0.12 ? 9 : 0)); // never stand with crossed feet
         if (need > worst) { worst = need; pick = f; }
       }
       // Light feet: while waiting, one foot now and then lifts and settles a few centimetres away.
