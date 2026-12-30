@@ -170,7 +170,7 @@ export class Figure {
     const rest = i => new Q().setFromRotationMatrix(new THREE.Matrix4().extractRotation(new THREE.Matrix4().fromArray(D.bind[i]))); this.headFwd = new V(0, 0, 1).applyQuaternion(rest(J.head).invert());
     const F = n => new Float32Array(n); this.q = F(B * 4); this.p = F(B * 3); this.ox = F(B * 3); this.ov = F(B * 3); this.op = F(B * 3); this.ow = F(B * 3); this.kq = F(B * 4); this.kp = F(B * 3); this.bq = F(B * 4); this.bp = F(B * 3); this.lq = F(B * 4); this.lp = F(B * 3); this.t1 = F(B * 4); this.t2 = F(B * 3);
     this.G = Array.from({ length: B }, () => new Q()); this.P = Array.from({ length: B }, () => new V()); this.L = Array.from({ length: B }, () => new Q());
-    this.steps = new Steps(); this.ankle = new V().fromArray(D.bind[J.L.leg[2]], 12).y; this.flat = { L: rest(J.L.leg[2]), R: rest(J.R.leg[2]) }; this.foot = { L: { on: false, at: new V(), rel: new V() }, R: { on: false, at: new V(), rel: new V() } }; for (const k of ['fwd', 'left', 'ret', 'wait']) { const c = D.clips[info.clips[k]]; c.loop ??= loopLength(c, B); } this.gait = this.study(D.clips[info.clips.fwd], 'fwd');
+    this.steps = new Steps(); this.ankle = new V().fromArray(D.bind[J.L.leg[2]], 12).y; this.bindG = { L: [rest(J.L.leg[1]), rest(J.L.leg[2])], R: [rest(J.R.leg[1]), rest(J.R.leg[2])] }; this.flat = { L: rest(J.L.leg[2]), R: rest(J.R.leg[2]) }; this.foot = { L: { on: false, at: new V(), rel: new V() }, R: { on: false, at: new V(), rel: new V() } }; for (const k of ['fwd', 'left', 'ret', 'wait']) { const c = D.clips[info.clips[k]]; c.loop ??= loopLength(c, B); } this.gait = this.study(D.clips[info.clips.fwd], 'fwd');
     this.reset(); if (layer) this.root.traverse(o => o.layers.set(layer));
   }
   reset() { this.two = false; this.fade = this.sl = this.hop = this.sink = this.gy = this.gp = this.gw = 0; this.kLeg = this.kTop = null; this.age = 9; this.dur = 0.2; this.has = false; this.phase = 0; this.yaw = 0; this.yawV = 0; this.lean = { x: 0, z: 0 }; this.look = new V(0, 0, 1); this.lw = 0; this.dip = 0; this.sw = undefined; this.pv = { x: 0, z: 0 }; this.foot.L.on = this.foot.R.on = false; this.foot.L.raw = this.foot.R.raw = this.foot.L.out = this.foot.R.out = null; this.foot.L.rel.set(0, 0, 0); this.foot.R.rel.set(0, 0, 0); this.breath = Math.random() * 6; this.light = 0; this.splitAt = -9; this.tall = 0; this.steps.on = false; this.pl = 0; this.ft = null; this.drop = this.dropV = 0; this.stS = this.st = null; this.preW = 0; this.preK = null; this.sT = 9; this.hold = 0; }
@@ -267,7 +267,7 @@ export class Figure {
     this.kTop = top; this.kLeg = mv; this.settle(dt, changed, fade);
     // Turn the hips into the run. The chest stays half way, ready to hit.
     const turn = (serving || waitServe ? 0 : run ? clamp(ang, -2.3, 2.3) * smooth(1.2, 3.4, sp) : M.phase === 'dead' && sp > 0.5 ? ang * smooth(0.4, 1.1, sp) : back ? clamp(ang - Math.sign(ang) * Math.PI / 2, -1.25, 1.25) * smooth(1.2, 2.6, sp) : 0) * (S ? (thru ? 0.55 : rem > 0 ? smooth(0.14, 0.42, rem) : smooth(0.25, 0.5, -rem)) : 1);
-    { const k = S && rem > 0 && rem < 0.4 ? 13.5 : 8.5, a = (turn - this.yaw) * k * k - this.yawV * 2.1 * k; this.yawV += a * dt; this.yaw += this.yawV * dt; if (S && !thru && rem < 0.12 && rem > -0.1) { this.yaw *= Math.exp(-dt * 18); this.yawV *= Math.exp(-dt * 10); } }
+    { const k = S && rem > 0 && rem < 0.4 ? 13.5 : run ? 11 : 8.5, a = (turn - this.yaw) * k * k - this.yawV * 2.1 * k; this.yawV += a * dt; this.yaw += this.yawV * dt; if (S && !thru && rem < 0.12 && rem > -0.1) { this.yaw *= Math.exp(-dt * 18); this.yawV *= Math.exp(-dt * 10); } }
     // Lean with acceleration, from the ground up.
     const acx = dt > 0 ? (now.vx - this.pv.x) / dt : 0, acz = dt > 0 ? (now.vz - this.pv.z) / dt : 0; this.pv.x = now.vx; this.pv.z = now.vz; const kl = 1 - Math.exp(-dt * 7), still = S && Math.abs(rem) < 0.16 ? 0.4 : 1;
     this.lean.x += (clamp(acx * 0.017 + now.vx * 0.008, -0.2, 0.2) * still - this.lean.x) * kl; this.lean.z += (clamp(acz * 0.017 + now.vz * 0.008, -0.2, 0.2) * still - this.lean.z) * kl;
@@ -306,7 +306,7 @@ export class Figure {
     const st = S && isGround && this.stS === S && !thru ? this.st : null, K = st ? rem > 0 ? smooth(0.5, 0.2, rem) : smooth(0.6, 0.3, -rem) : 0;
     for (const k of ['L', 'R']) { const leg = this.J[k].leg, F = feet[k] = { a: this.P[leg[2]].clone(), g: this.G[leg[2]].clone(), toe: this.P[this.J[k].toe].y, up: 0, pitch: 0 };
       // Running steps are stretched and turned to cover exactly the ground the body covers.
-      if (lw > 0.01) { const o = lw * ((F.a.x - gait[k].x) * gait.dir[0] + (F.a.z - gait[k].z) * gait.dir[1]); F.a.x += o * (gx * long - gait.dir[0]); F.a.z += o * (gz * long - gait.dir[1]); }
+      if (lw > 0.01) { const o = lw * ((F.a.x - gait[k].x) * gait.dir[0] + (F.a.z - gait[k].z) * gait.dir[1]); { const x = o * gx * long, m = 0.2 / this.s; F.a.x += m * Math.tanh(x / m) - o * gait.dir[0]; } F.a.z += o * (gz * long - gait.dir[1]); }
       if (st && K > 0) { const x = F.a.x - st.cx, z = F.a.z - st.cz, a = -st.turn * K, k_ = 1 + (st.size - 1) * K; F.a.x = st.cx + (x * Math.cos(a) + z * Math.sin(a)) * k_; F.a.z = st.cz + (z * Math.cos(a) - x * Math.sin(a)) * k_; F.g.premultiply(qa.setFromAxisAngle(UP, a * 0.7)); } }
     // Steps own the feet except while running, serving, and through the hit itself.
     const T = this.steps, own = thru || serving || waitServe || (S && S.serve && rem > -0.42) || (S && !S.serve && !(rem > 0.03 || rem < -0.34) && !slide) ? 0 : S && !isGround && rem > -0.34 ? 0 : 1, pw = own * (this.lw > 0.55 ? 0 : 1);
@@ -365,7 +365,7 @@ export class Figure {
     const P = p.plan || p, dx = P.x - p.x, dz = P.z - p.z, lat = dx * ax.lx + dz * ax.lz, fh = S.w === 'fh', g = fh ? 1 : -1, h = Math.sin(S.hitT * 91.7) * 43758.5, rnd = h - Math.floor(h);
     const s = stanceFor({ id: this.info.id, wing: S.w, hands: this.info.bh, out: -lat * g, inn: dx * ax.fx + dz * ax.fz, speed: -(p.vx * ax.lx + p.vz * ax.lz) * g, r: rnd });
     const now = Math.atan2(l.z - r.z, l.x - r.x), aim = stanceAngle(s) * g; let turn = Math.atan2(Math.sin(aim - now), Math.cos(aim - now)); turn = Math.sign(turn) * Math.max(0, Math.abs(turn) - 0.12); // close enough stays as recorded
-    const span = Math.hypot(l.x - r.x, l.z - r.z), size = clamp((s > 0.6 ? 0.98 : 0.8) / this.s / Math.max(1, span), 0.9, 1.5), cx = (l.x + r.x) / 2, cz = (l.z + r.z) / 2, at = q => { const x = q.x - cx, z = q.z - cz; return { x: cx + (x * Math.cos(turn) - z * Math.sin(turn)) * size, z: cz + (z * Math.cos(turn) + x * Math.sin(turn)) * size }; };
+    const span = Math.hypot(l.x - r.x, l.z - r.z), size = clamp((s > 0.6 ? 0.88 : 0.76) / this.s / Math.max(1, span), 0.9, 1.5), cx = (l.x + r.x) / 2, cz = (l.z + r.z) / 2, at = q => { const x = q.x - cx, z = q.z - cz; return { x: cx + (x * Math.cos(turn) - z * Math.sin(turn)) * size, z: cz + (z * Math.cos(turn) + x * Math.sin(turn)) * size }; };
     return { s, turn, size, cx, cz, L: at(l), R: at(r), first: fh ? 'R' : 'L' };
   }
   // Planted feet hold their spot on the court until the body has moved on.
@@ -383,14 +383,30 @@ export class Figure {
       st.own = pl > 0;
       if (st.on) { at.x = st.at.x; at.z = st.at.z; st.rel.set(0, st.rel.y * Math.exp(-dt * 20), 0); at.y += st.rel.y; } else { const K = 17; va.copy(st.rel).multiplyScalar(-K * K).addScaledVector(st.vel, -2 * K); st.vel.addScaledVector(va, dt); st.rel.addScaledVector(st.vel, dt); at.add(st.rel); at.y = Math.max(at.y, 0.085); }
       if (st.tw > 0.01) { st.tw *= Math.exp(-dt * 12); g.premultiply(qa.copy(ID).slerp(st.turn, st.tw)); }
-      if (pl > 0) { const q = T[k], y = base + q.h + Math.sin(q.pitch) * 0.13; at.x += (q.x - at.x) * pl; at.z += (q.z - at.z) * pl; at.y += (y - at.y) * pl; const w = qc.setFromAxisAngle(UP, (k === 'L' ? 1 : -1) * 0.3).multiply(qb.setFromAxisAngle(SIDE, q.pitch)).multiply(this.flat[k]); g.slerp(w, pl); }
+      if (pl > 0) { const q = T[k], y = base + q.h + Math.sin(q.pitch) * 0.13; at.x += (q.x - at.x) * pl; at.z += (q.z - at.z) * pl; at.y += (y - at.y) * pl; const v = va.set(0, 0, 1).applyQuaternion(qa.copy(this.flat[k]).invert()).applyQuaternion(F[k].g), sg = k === 'L' ? 1 : -1, hd = v.x * v.x + v.z * v.z > 0.09 ? clamp(Math.atan2(v.x, v.z) * sg, -0.5, 1.5) * sg : st.hd ?? sg * 0.3; st.hd = pl < 0.05 || st.hd === undefined ? hd : st.hd + clamp(hd - st.hd, -dt * 8, dt * 8); const w = qc.setFromAxisAngle(UP, st.hd).multiply(qb.setFromAxisAngle(SIDE, q.pitch)).multiply(this.flat[k]); g.slerp(w, pl); }
       if (dt >= 0.004) st.ov.copy(at).sub(st.out).divideScalar(dt); if (st.ov.length() > 9) st.ov.setLength(9); st.out.copy(at); st.og.copy(g);
       Object.assign(this.ft[k], { x: at.x, z: at.z, h: Math.max(0, at.y - base) }); to_[k] = { p: vb.copy(at).applyMatrix4(mi).clone(), g };
     }
+    // Feet that end up crossed turn the hips towards them, under a chest that stays with the ball.
+    { const hl = va.copy(this.P[this.J.L.leg[0]]).sub(this.P[this.J.R.leg[0]]), h = Math.hypot(hl.x, hl.z) || 1, x = to_.L.p.x - to_.R.p.x, z = to_.L.p.z - to_.R.p.z, across = (x * hl.x + z * hl.z) / h, ahead = (z * hl.x - x * hl.z) / h, a = Math.atan2(ahead, across), over = -Math.sign(a) * Math.max(0, Math.abs(a) - 1.2) * smooth(0, 0.18, -across * s + 0.05);
+      this.tw = (this.tw || 0) + clamp(clamp(over, -0.8, 0.8) - (this.tw || 0), -dt * 5, dt * 5); if (Math.abs(this.tw) > 0.005) { this.spinG(0, new Q().setFromAxisAngle(UP, this.tw)); this.spinG(this.J.sp[0], new Q().setFromAxisAngle(UP, -this.tw)); } }
     // Lower the hips until both feet can be reached with the knees still bent: a wide stance is a low stance.
-    let need = 0; for (const k of ['L', 'R']) { const leg = this.J[k].leg, h = this.P[leg[0]], q = to_[k].p, len = (this.P[leg[0]].distanceTo(this.P[leg[1]]) + this.P[leg[1]].distanceTo(this.P[leg[2]])) * (0.992 - 0.017 * pl), d2 = (h.x - q.x) ** 2 + (h.z - q.z) ** 2; need = Math.max(need, h.y - q.y - Math.sqrt(Math.max(4, len * len - d2))); }
-{ const K = need > this.drop ? 24 : 11; this.dropV += ((need - this.drop) * K * K - 2 * K * this.dropV) * dt; this.drop = Math.max(0, this.drop + this.dropV * dt); if (!this.drop) this.dropV = 0; } if (this.drop > 0.01) { this.p[1] -= Math.min(this.drop, 3.2); this.fk(); }
-    for (const k of ['L', 'R']) { const leg = this.J[k].leg; this.reach(leg, to_[k].p); this.setG(leg[2], to_[k].g); }
+    let need = 0; for (const k of ['L', 'R']) { const leg = this.J[k].leg, h = this.P[leg[0]], q = to_[k].p, len = (this.P[leg[0]].distanceTo(this.P[leg[1]]) + this.P[leg[1]].distanceTo(this.P[leg[2]])) * (0.992 - 0.017 * pl), d2 = (h.x - q.x) ** 2 + (h.z - q.z) ** 2; need = Math.max(need, (h.y - q.y - Math.sqrt(Math.max(4, len * len - d2))) * (pl > 0.5 && T[k].sw ? 0.4 : 1)); }
+{ const K = need > this.drop ? 24 : 16; this.dropV += ((need - this.drop) * K * K - 2 * K * this.dropV) * dt; this.drop = Math.max(0, this.drop + this.dropV * dt); if (!this.drop) this.dropV = 0; } if (this.drop > 0.01) { this.p[1] -= Math.min(this.drop, 0.12 / this.s); this.fk(); }
+    for (const k of ['L', 'R']) { const leg = this.J[k].leg; this.reach(leg, to_[k].p); this.untwist(k, to_[k].g, dt); const g = to_[k].g, was = this.foot[k].g; if (was) { const a = was.angleTo(g), m = dt * 22; if (a > m) g.slerp(was, 1 - m / a); was.copy(g); } else this.foot[k].g = g.clone(); this.setG(leg[2], g); } // no foot whips round faster than an ankle can
+  }
+  // An ankle turns about 25 degrees and no more. Beyond that the whole leg turns from the hip, and the foot gives way for the rest.
+  untwist(k, g, dt) {
+    const [a, b, c] = this.J[k].leg, f_ = this.foot[k];
+    // Knees stay off the ground: a leg folded under a low body turns out from the hip instead of kneeling.
+    { const A = this.P[a], n = va.copy(this.P[c]).sub(A).normalize().clone(), o = vb.copy(this.P[b]).sub(A), mid = o.dot(n), bend = o.addScaledVector(n, -mid).clone(), l = bend.length(), up = vc.copy(UP).addScaledVector(n, -n.y).clone(), uy = up.length(), y = A.y + n.y * mid; let q = 0;
+      if (l > 0.3 && uy > 0.1 && this.P[c].y * this.s < 0.3) { up.normalize(); const phi = Math.acos(clamp(bend.dot(up) / l, -1, 1)), to = Math.acos(clamp((0.34 / this.s - y) / (l * uy), -1, 0.95)); if (phi > to) q = Math.min(1, phi - to) * Math.sign(vd.crossVectors(bend, up).dot(n)); }
+      f_.up = (f_.up || 0) + clamp(q - (f_.up || 0), -dt * 7, dt * 7); if (Math.abs(f_.up) > 0.003) this.spinG(a, new Q().setFromAxisAngle(n, f_.up)); }
+    const shin = this.P[c].clone().sub(this.P[b]).normalize(), fwd = (j, q, r) => { const v = r.set(0, 0, 1).applyQuaternion(qa.copy(this.bindG[k][j]).invert()).applyQuaternion(q); return v.addScaledVector(shin, -v.dot(shin)); };
+    const toe = new V(0, 0, 1).applyQuaternion(qb.copy(this.bindG[k][1]).invert()).applyQuaternion(g), bend = Math.acos(clamp(toe.dot(shin), -1, 1)), give = clamp(bend, 0.55, 2.1) - bend;
+    if (give) { const side = vc.crossVectors(shin, toe); if (side.lengthSq() > 0.001) g.premultiply(qa.setFromAxisAngle(side.normalize(), give)); } // the heel comes up when the shin leans far over the foot
+    const kn = fwd(0, this.G[b], va), ft = fwd(1, g, vb); if (ft.length() < 0.25) return; const t = Math.atan2(vc.crossVectors(kn, ft).dot(shin), kn.dot(ft)), over = Math.sign(t) * Math.max(0, Math.abs(t) - 0.42), st = this.foot[k]; st.hip = (st.hip || 0) + clamp(clamp(over * 0.6, -0.45, 0.45) - (st.hip || 0), -dt * 4, dt * 4); const hip = st.hip; if (!over && Math.abs(hip) < 0.002) return;
+    const line = this.P[c].clone().sub(this.P[a]).normalize(); this.spinG(a, new Q().setFromAxisAngle(line, hip)); g.premultiply(qa.setFromAxisAngle(shin, over && Math.sign(over) === Math.sign(over - hip) ? hip - over : 0));
   }
   handWorld(out) { this.root.updateMatrixWorld(); return this.bones[this.J.lh].getWorldPosition(out); }
 }
