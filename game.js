@@ -37,7 +37,7 @@ function parse(b) {
 
 // ---- scene
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), alpha: true, antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.12; renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.12; renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 2, 0.3, 320), V3 = THREE.Vector3;
 let arena = null; const dust = new Dust(scene);
 const felt = (() => {
@@ -52,8 +52,8 @@ const felt = (() => {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 const ball = new THREE.Mesh(new THREE.SphereGeometry(0.036, 22, 16), new THREE.MeshStandardMaterial({ map: felt, roughness: 0.96, metalness: 0.0, emissive: 0x9cb814, emissiveIntensity: 0.14 })); ball.castShadow = true; scene.add(ball);
-const TR = 14, trailPos = new Float32Array(TR * 2 * 3), trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
-{ const ix = [], al = new Float32Array(TR * 2 * 4); for (let i = 0; i < TR; i++) { for (const j of [0, 1]) al.set([0.86, 1, 0.3, 0.28 * (1 - i / (TR - 1)) ** 1.8], (i * 2 + j) * 4); if (i) ix.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); } trailGeo.setAttribute('color', new THREE.BufferAttribute(al, 4)); trailGeo.setIndex(ix); }
+const TR = 6, /* a short streak, as long as a TV camera's shutter leaves */ trailPos = new Float32Array(TR * 2 * 3), trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+{ const ix = [], al = new Float32Array(TR * 2 * 4); for (let i = 0; i < TR; i++) { for (const j of [0, 1]) al.set([0.92, 1, 0.55, 0.5 * (1 - i / (TR - 1)) ** 1.4], (i * 2 + j) * 4); if (i) ix.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); } trailGeo.setAttribute('color', new THREE.BufferAttribute(al, 4)); trailGeo.setIndex(ix); }
 const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); trail.frustumCulled = false; scene.add(trail);
 // High-contrast broadcast target reticle: dark backing ring for visibility on bright/light courts + crisp white/neon reticle.
 const [reticleTex, reticleFillTex, reticleBackTex] = (() => {
@@ -127,7 +127,7 @@ let court = null;
 
 // ---- picture quality: starts high and steps down by itself if the phone can't keep up
 const Q = [{ dpr: 1.2, sh: 1024, fans: 0.45 }, { dpr: 1.6, sh: 1536, fans: 0.75 }, { dpr: 2, sh: 2560, fans: 1 }]; let ql = 2, slow = 0, seen = 0;
-function quality(l) { ql = l; const q = Q[l]; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.dpr)); renderer.setSize(innerWidth, innerHeight, false); if (arena) { arena.thin(q.fans); const s = arena.lights.sun.shadow; if (s.mapSize.x !== q.sh) { s.mapSize.set(q.sh, q.sh); s.map?.dispose(); s.map = null; } } }
+function quality(l) { ql = l; const q = Q[l]; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.dpr)); renderer.setSize(innerWidth, innerHeight, false); if (arena) { arena.thin(q.fans); const all = arena.suns || [arena.lights.sun], size = all.length > 1 ? q.sh / 2 : q.sh; all.forEach((l, i) => { const s = l.shadow; s.soft ??= s.radius; if (arena.suns) { l.castShadow = i === 0 || ql > 0; s.radius = s.soft * size / 1024; } if (s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; } }); } }
 function watchSpeed(dt) { if (cfg.gq !== 'auto' || walking || dt <= 0 || dt > 0.2) return; seen++; slow += dt; if (seen >= 100) { const a = slow / seen; if (a > 0.0205 && ql > 0) quality(ql - 1); seen = 0; slow = 0; } }
 function layout() { quality(ql); for (const c of [cam, mcam]) { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); } }
 addEventListener('resize', layout);
@@ -332,10 +332,11 @@ function playReplay(dt) {
   if (r.kind === 'tv') { // the match camera, leaning in on the winning shot
     if (arena.photo) return photoShot(1 + 0.22 * slow, P.x * 0.6 + B.x * 0.2, 1, P.z * 0.6, dt, 2.5); const f = broadcast(P.x, B.x); at.lerp(P, 0.12 * slow); return shot(eye, at, f * (1 - 0.16 * slow), dt, 2.5);
   }
-  // Both low cameras stand just above the back wall and tilt so that the nearer player stays in the picture, feet included.
-  const back = r.kind === 'back', N = back ? P : O, e = back ? s : -s, half = (port ? 28 : 19.5) * (1 - (back ? 0.08 : 0.4) * slow); r.off ||= O.x > P.x ? -1 : 1;
-  eye.set(back ? P.x * 0.7 : O.x * 0.45 + r.off * 2, 3.9, e * 19.9); const run = Math.abs(eye.z - N.z), tilt = Math.max(port ? 6 : 8, Math.min(17, Math.atan(3.9 / Math.max(3, run)) * 57.3 + 3 - half)) * (back ? 1 : 1 - 0.45 * slow) / 57.3;
-  at.set(back ? P.x * 0.4 + B.x * 0.15 + O.x * 0.15 : (P.x * 0.6 + O.x * 0.2 + B.x * 0.1) * (1 - slow) + P.x * 0.95 * slow, 3.9 - Math.tan(tilt) * 26, -e * 6.1); shot(eye, at, half * 2, dt, 2.8);
+  // Both end cameras tilt so that the nearer player stays in the picture, feet included. On a photo court they stand high enough,
+  // like a camera on the lower tier, that the picture never shows more than the photo holds above the back wall.
+  const back = r.kind === 'back', N = back ? P : O, e = back ? s : -s, high = arena.photo && arena.stage, half = (port ? 28 : 19.5) * (high ? 0.98 : 1) * (1 - (back ? 0.08 : 0.4) * slow); r.off ||= O.x > P.x ? -1 : 1; const st = high, ey = st ? 7.4 : 3.9, ez = st ? 21.5 : 19.9;
+  eye.set(back ? P.x * 0.7 : O.x * 0.45 + r.off * 2, ey, e * ez); const run = Math.abs(eye.z - N.z), tilt = (st ? Math.max(half - Math.atan((st.top - ey) / (ez + Math.abs(st.room.z0))) * 57.3 + 0.4, Math.atan(ey / Math.max(3, run)) * 57.3 + 2 - half) : Math.max(port ? 6 : 8, Math.min(17, Math.atan(3.9 / Math.max(3, run)) * 57.3 + 3 - half)) * (back ? 1 : 1 - 0.45 * slow)) / 57.3;
+  at.set(back ? P.x * 0.4 + B.x * 0.15 + O.x * 0.15 : (P.x * 0.6 + O.x * 0.2 + B.x * 0.1) * (1 - slow) + P.x * 0.95 * slow, ey - Math.tan(tilt) * 26, e * (ez - 26)); shot(eye, at, half * 2, dt, 2.8);
 }
 const skip = () => { if (intro > 0) { intro = 0.001; return true; } if (replay) { endReplay(); return true; } return false; };
 
@@ -395,7 +396,7 @@ function frame(dt) {
     if (M && !M.practice) { const bars = $('board').querySelectorAll('.stam'); bars.forEach((b, i) => { const st = Math.max(0, Math.min(1, M.p[i]?.stam ?? 1)); b.style.setProperty('--s', Math.round(st * 100) + '%'); b.className = 'stam' + (st < 0.62 ? ' low' : st < 0.8 ? ' mid' : ''); }); }
     if (callT > 0 && (callT -= dt) <= 0) $('call').classList.remove('on'); if (spT > 0 && (spT -= dt) <= 0) $('speed').classList.remove('on'); if (hawkT > 0 && (hawkT -= dt) <= 0) $('hawk').hidden = true;
   } else if (figs.length && !$('menu').hidden) { showcase(dt); const t = arena ? arena.t * 0.05 : 0; if (arena?.photo) photoShot(1, 0, 1, 0, dt); else { eye.set(Math.sin(t) * 9, 5.2 + Math.sin(t * 0.7) * 0.8, 16.5); at.set(Math.sin(t) * -2, 2.6, -8); shot(eye, at, innerWidth < innerHeight ? 62 : 40, dt, 2); } }
-  if (!arena || !running && $('menu').hidden) return; const menu_ = !$('menu').hidden; arena.tick(dt, menu_ ? null : ball.position, cam); dust.m.uniforms.px.value = (arena.photo ? lens.h : innerHeight) * renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); if (window.__quiet) return;
+  if (!arena || !running && $('menu').hidden) return; const menu_ = !$('menu').hidden; arena.tick(dt, menu_ ? null : ball.position, cam); dust.m.uniforms.px.value = (arena.photo ? lens.h : innerHeight) * renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); if (window.__quiet) return; if (arena.photo && !menu_) { figs.forEach(f => f.root.updateMatrixWorld(true)); arena.ground(figs); }
   renderer.shadowMap.autoUpdate = !menu_; if (menu_ && !renderer.shadowMap.once) { renderer.shadowMap.once = true; renderer.shadowMap.needsUpdate = true; } if (!menu_) renderer.shadowMap.once = false;
   renderer.clear(); renderer.render(scene, cam); if (menu_) { renderer.clearDepth(); renderer.render(scene, mcam); }
 }
@@ -435,7 +436,7 @@ function drawBall(dt) {
 }
 function trailStep(P, on = true) {
   if (!hist.length) for (let i = 1; i < TR; i++) hist.push([P.x, P.y, P.z]); hist.unshift([P.x, P.y, P.z]); if (hist.length > TR) hist.length = TR; trail.visible = on; if (!on) return;
-  for (let i = 0; i < TR; i++) { const h = hist[i], n = hist[Math.min(i + 1, TR - 1)]; wv.set(h[0] - n[0], h[1] - n[1], h[2] - n[2]); v3.set(h[0], h[1], h[2]).sub(cam.position); wv.cross(v3); const l = wv.length() || 1, w = 0.03 * (1 - i / TR) / l; trailPos.set([h[0] - wv.x * w, h[1] - wv.y * w, h[2] - wv.z * w, h[0] + wv.x * w, h[1] + wv.y * w, h[2] + wv.z * w], i * 6); } trailGeo.attributes.position.needsUpdate = true;
+  for (let i = 0; i < TR; i++) { const h = hist[i], n = hist[Math.min(i + 1, TR - 1)]; wv.set(h[0] - n[0], h[1] - n[1], h[2] - n[2]); v3.set(h[0], h[1], h[2]).sub(cam.position); wv.cross(v3); const l = wv.length() || 1, w = 0.034 * (1 - 0.5 * i / TR) / l; trailPos.set([h[0] - wv.x * w, h[1] - wv.y * w, h[2] - wv.z * w, h[0] + wv.x * w, h[1] + wv.y * w, h[2] + wv.z * w], i * 6); } trailGeo.attributes.position.needsUpdate = true;
 }
 // Browsers round the time of a frame, so steps close to an even 60 or 120 per second are taken as exactly that.
 const even = d => { for (const r of [1 / 60, 1 / 120]) if (Math.abs(d - r) < 0.0012) return r; return d; };

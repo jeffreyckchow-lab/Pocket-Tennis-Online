@@ -362,3 +362,6 @@ body.inmenu #stage::after{opacity:1}
   #dlg:has(table.stats) > :not(#db),#dlg:has(table.stats) #db > :not(table){grid-column:2}
   #dlg:has(table.stats) .lastpt{position:static;justify-self:start}
 }
+
+/* ---- Scoreboard as compact as on TV ---- */
+@media (max-height:480px),(max-width:820px){#board{font-size:15px;border-radius:3px}#board th,#board td{padding:4px 7px}#board td{min-width:24px}#board .pt{min-width:28px}#board th{padding:4px 10px 5px 8px;text-transform:uppercase;letter-spacing:.02em}#board .stam{height:2px;margin-top:3px}#board th{padding-right:18px}#board .srv::after{position:absolute;right:6px;top:8px;width:6px;height:6px;margin:0}}
