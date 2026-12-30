@@ -246,3 +246,9 @@ Jeffrey, on Legend: "Sometimes their serve has no aiming marks on my court, and 
 - If there is no plan for the ball, the stick now moves the player even with a button held.
 - Not a rule about who serves: rally shots go wide more often in the computer's service games (3.9% against 2.8% on Legend) because more of them are hit on the run (26% against 18%).
 - Checks: `ghost.mjs` (serves forecast wrongly, should be 0), `servemark.mjs` (mark and movement in the real page), `wide.mjs` (where rally shots go, by server).
+
+### Easier returns and steadier running shots against the computer
+Jeffrey, on the wrong guess and the wide rally shots above: "Fix them and merge". Both are for a person playing the computer (`SOLO` in `sim.js`); online rules are unchanged.
+- Return of serve: with "Runs to the ball" on, the player goes to the serve even while the stick is still held to one side, as online. While the server is swinging, guessing a side is a lean (`lean`, 2.4 m/s), not a sprint. Turning and grip stay normal: the full online help left Legend without a single ace.
+- Rally shots hit on the run spread less sideways (`steady`). Length and net misses are unchanged.
+- Simulated on Legend: aces after guessing 0.6 s early 45% to 6%, at the last moment about 40% to 1%. Rally shots going wide 3.9% to 2.6% when the computer serves, 2.8% to about 1.7% when the person serves. Points won on the computer's serve about the same when waiting (15%), and 7% to 14% when guessing.
