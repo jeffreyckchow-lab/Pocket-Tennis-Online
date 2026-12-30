@@ -332,11 +332,10 @@ function playReplay(dt) {
   if (r.kind === 'tv') { // the match camera, leaning in on the winning shot
     if (arena.photo) return photoShot(1 + 0.22 * slow, P.x * 0.6 + B.x * 0.2, 1, P.z * 0.6, dt, 2.5); const f = broadcast(P.x, B.x); at.lerp(P, 0.12 * slow); return shot(eye, at, f * (1 - 0.16 * slow), dt, 2.5);
   }
-  // Both end cameras tilt so that the nearer player stays in the picture, feet included. On a photo court they stand high enough,
-  // like a camera on the lower tier, that the picture never shows more than the photo holds above the back wall.
-  const back = r.kind === 'back', N = back ? P : O, e = back ? s : -s, high = arena.photo && arena.stage, half = (port ? 28 : 19.5) * (high ? 0.98 : 1) * (1 - (back ? 0.08 : 0.4) * slow); r.off ||= O.x > P.x ? -1 : 1; const st = high, ey = st ? 7.4 : 3.9, ez = st ? 21.5 : 19.9;
-  eye.set(back ? P.x * 0.7 : O.x * 0.45 + r.off * 2, ey, e * ez); const run = Math.abs(eye.z - N.z), tilt = (st ? Math.max(half - Math.atan((st.top - ey) / (ez + Math.abs(st.room.z0))) * 57.3 + 0.4, Math.atan(ey / Math.max(3, run)) * 57.3 + 2 - half) : Math.max(port ? 6 : 8, Math.min(17, Math.atan(3.9 / Math.max(3, run)) * 57.3 + 3 - half)) * (back ? 1 : 1 - 0.45 * slow)) / 57.3;
-  at.set(back ? P.x * 0.4 + B.x * 0.15 + O.x * 0.15 : (P.x * 0.6 + O.x * 0.2 + B.x * 0.1) * (1 - slow) + P.x * 0.95 * slow, ey - Math.tan(tilt) * 26, e * (ez - 26)); shot(eye, at, half * 2, dt, 2.8);
+  // Both low cameras stand just above the back wall and tilt so that the nearer player stays in the picture, feet included.
+  const back = r.kind === 'back', N = back ? P : O, e = back ? s : -s, half = (port ? 28 : 19.5) * (1 - (back ? 0.08 : 0.4) * slow); r.off ||= O.x > P.x ? -1 : 1;
+  eye.set(back ? P.x * 0.7 : O.x * 0.45 + r.off * 2, 3.9, e * 19.9); const run = Math.abs(eye.z - N.z), tilt = Math.max(port ? 6 : 8, Math.min(17, Math.atan(3.9 / Math.max(3, run)) * 57.3 + 3 - half)) * (back ? 1 : 1 - 0.45 * slow) / 57.3;
+  at.set(back ? P.x * 0.4 + B.x * 0.15 + O.x * 0.15 : (P.x * 0.6 + O.x * 0.2 + B.x * 0.1) * (1 - slow) + P.x * 0.95 * slow, 3.9 - Math.tan(tilt) * 26, -e * 6.1); shot(eye, at, half * 2, dt, 2.8);
 }
 const skip = () => { if (intro > 0) { intro = 0.001; return true; } if (replay) { endReplay(); return true; } return false; };
 

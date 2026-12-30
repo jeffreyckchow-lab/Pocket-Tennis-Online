@@ -214,7 +214,7 @@ Jeffrey asked for players and match feel at the level of Tiebreak, FIFA and NBA,
 - Players: the original models. New modelled bodies were built and tried, and Jeffrey chose the old ones ("Use back the old model", 30 December 2026), so do not swap the player models again without asking.
 - Footwork: `footwork.js`. Planted steps, shuffles, split step and recovery; forehands and backhands in open, neutral or closed stance depending on how the player arrives. Feet slide less than half as much as before.
 - Light: `PHOTO` in `arena.js` gives each court photo its own sun or floodlights, plus soft contact shadows under the shoes.
-- Replays on photo courts: both end cameras stand at 7.4 m and never look above the top of the photo (`stage.top`), so the repeated crowd is no longer in view.
+- Replays: the cameras are the ones from before the revamp. Higher end cameras were live for a few minutes and Jeffrey asked for the old ones back (30 December 2026), so do not change the replay cameras again without asking.
 - Ball: the tail is now a short pale streak, like a TV camera's shutter. The scoreboard is smaller on phones.
 
 ## Smooth, realistic movement (29 December 2026)
