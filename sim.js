@@ -319,8 +319,9 @@ export class Match {
   predict() {
     const b = { ...this.ball }, out = []; let n = 0, t = this.t;
     for (let k = 0; k < 600 && n < 2; k++) {
-      const z0 = b.z, y0 = b.y; fly(b, STEP); t += STEP;
-      if (z0 * b.z <= 0 && Math.abs(b.x) < 6.4 && b.y < netHeight(b.x) + R) { this.pathNet = true; out.net = true; return out; }
+      const z0 = b.z, y0 = b.y, x0 = b.x; fly(b, STEP); t += STEP;
+      // Measured where the ball crosses the net, exactly as stepBall() does. A quick serve travels half a metre in one step and drops several centimetres, so looking only at the end of the step called good serves into the net: no landing mark, and nobody could play them.
+      if (z0 * b.z <= 0 && z0 !== b.z) { const u = z0 / (z0 - b.z), nx = lerp(x0, b.x, u); if (Math.abs(nx) < 6.4 && lerp(y0, b.y, u) < netHeight(nx) + R) { this.pathNet = true; out.net = true; return out; } }
       if (b.y <= R && b.vy < 0) { bounce(b, this.court); n++; if (n === 1) out.land = { x: b.x, z: b.z }; }
       out.push({ t, x: b.x, y: b.y, z: b.z, n, v: Math.hypot(b.vx, b.vz) });
     }
@@ -434,7 +435,7 @@ export class Match {
       if (P && p.stroke && free() && !p.lost && P.t - this.t <= (P.kind === 'half' ? 0.4 : Math.min(P.c.hit / 30, 0.8))) { p.swing = { clip: P.c, t0: P.t - P.c.hit / 30, hitT: P.t, until: P.t + Math.min(P.kind === 'half' ? 0.5 : FOLLOW, (P.c.n - P.c.hit) / 30), done: false, w: P.w, half: P.kind === 'half', at: { x: P.bx, y: P.by, z: P.bz } }; }
       if (p.swing && !p.swing.done && this.t >= p.swing.hitT) { p.swing.done = true; p.swing.hx = p.x; p.swing.hz = p.z; p.swing.at = { x: this.ball.x, y: this.ball.y, z: this.ball.z }; this.tryHit(i, P); }
       if (joy) p.net = Math.abs(p.z) < 9.5;
-      if (joy && !p.stroke) { gx = p.x + p.moveX * 3; gz = p.z + p.moveZ * 3; urgent = true; }
+      if (joy && (!p.stroke || ready && !P)) { gx = p.x + p.moveX * 3; gz = p.z + p.moveZ * 3; urgent = true; }
     } else if (this.phase === 'rally') {
       const joy = p.human && Math.hypot(p.moveX, p.moveZ) > 0.25;
       if (joy) { gx = p.x + p.moveX * 3; gz = p.z + p.moveZ * 3; p.net = Math.abs(p.z) < 9.5; p.home = null; } // let go inside the court and the player keeps closing in, not back to the baseline
