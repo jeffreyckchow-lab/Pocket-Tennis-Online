@@ -239,7 +239,7 @@ export class Figure {
     const back = Math.abs(ang) > 1.95 && sp > 1.2 && !(sp > (this.kLeg === 'run' ? 2.6 : 3.2)); if (back) run = false; if (run !== (was === 'run') && this.hold > 0) run = !run; if (run !== (was === 'run')) this.hold = 0.18; this.hold = (this.hold || 0) - dt;
     const mv = run ? 'run' : 'step', clip = D.clips[c.fwd], gait = this.gait, rate = clamp(0.5 + 0.5 * sp / gait.speed, 0.7, 1.4), turns = dt * 30 * rate; this.phase = (this.phase + turns) % clip.loop;
     // Too late to stop for this ball (close to full speed, or still far from it): it is hit in full stride, and the legs keep running through the stroke.
-    if (S && !S.serve && rem < 0.36 && rem > 0.2) this.through = !slide && (sp > 4.6 && far > sp * rem * 0.8 + 0.12 || sp > 2.2 && far > sp * rem + 0.8); else if (!S || rem > 0.36) this.through = false; const thru = S && this.through && !slide && sp > 2;
+    if (S && !S.serve && rem < 0.36 && rem > 0.2) this.through = !slide && (sp > 4.6 && far > sp * rem * 0.8 + 0.12 || sp > 2.2 && far > sp * rem + 0.8); else if (!S || rem > 0.36) this.through = false; if (slide) this.through = false; const thru = S && this.through && !slide && sp > 2;
     // How much of the legs belongs to running. It hands over to the set-up steps a third of a second before contact.
     let want = serving || waitServe || !run || slide ? 0 : S && !thru ? (rem > 0 ? smooth(0.3, 0.42, rem) : smooth(0.24, 0.4, -rem)) : 1;
     this.lw += clamp(want - this.lw, -dt * 8, dt * 7); const lw = this.lw * this.lw * (3 - 2 * this.lw);
@@ -304,7 +304,9 @@ export class Figure {
     const feet = {}, ax = { fx: Math.sin(face), fz: Math.cos(face), lx: Math.cos(face) * this.mir, lz: -Math.sin(face) * this.mir }, spot_ = (x, z, q) => ({ x: q.x + (ax.lx * x + ax.fx * z) * this.s, z: q.z + (ax.lz * x + ax.fz * z) * this.s });
     const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), gx = sp > 0.1 ? (lx * cy_ - lz * sy_) / sp : gait.dir[0], gz = sp > 0.1 ? (lx * sy_ + lz * cy_) / sp : gait.dir[1], long = clamp(sp / (gait.speed * rate), 0.45, 1.45);
     // The stance is chosen once for each ground stroke, from how the player is getting there.
-    if (S && isGround && !S.half && rem > 0 && this.stS !== S) { this.stS = S; this.st = this.pickStance(p, S, rem, ax); }
+    if (S && isGround && !S.half && rem > 0 && this.stS !== S) { this.stS = S; this.st = this.pickStance(p, S, rem, ax); this.stSl = null; }
+    if (slide && S && isGround && this.st && this.stS === S && rem > 0.05 && !this.stSl) this.stSl = this.pickStance(p, S, rem, ax, true); // the slide goes in on the outside leg
+    if (this.stSl && this.st && this.stS === S) { const u = 1 - Math.exp(-dt * 20), a = this.st, b = this.stSl; for (const k of ['s', 'turn', 'size', 'cx', 'cz']) a[k] += (b[k] - a[k]) * u; for (const k of ['L', 'R']) { a[k].x += (b[k].x - a[k].x) * u; a[k].z += (b[k].z - a[k].z) * u; } }
     const st = S && isGround && this.stS === S && !thru ? this.st : null, K = st ? rem > 0 ? smooth(0.5, 0.2, rem) : smooth(0.6, 0.3, -rem) : 0;
     for (const k of ['L', 'R']) { const leg = this.J[k].leg, F = feet[k] = { a: this.P[leg[2]].clone(), g: this.G[leg[2]].clone(), toe: this.P[this.J[k].toe].y, up: 0, pitch: 0 };
       // Running steps are stretched and turned to cover exactly the ground the body covers.
@@ -368,11 +370,11 @@ export class Figure {
     for (let n = 0; n < 3; n++) p[this.R * 3 + n] += (this.t2[this.R * 3 + n] - p[this.R * 3 + n]) * k;
   }
   // Where the feet will be at contact: the stroke's own spots, turned to an open, neutral or closed stance.
-  pickStance(p, S, rem, ax) {
+  pickStance(p, S, rem, ax, slide) {
     const c = this.D.clips[S.clip.key], sv = this.L.map(q => q.clone()), sp = this.p.slice(); this.read(c, S.clip.hit, this.t1, this.t2); for (let j = 0; j < this.B; j++) this.L[j].fromArray(this.t1, j * 4); this.p.set(this.t2); this.fk();
     const l = this.P[this.J.L.leg[2]].clone(), r = this.P[this.J.R.leg[2]].clone(); this.p.set(sp); sv.forEach((q, j) => this.L[j].copy(q)); this.fk();
     const P = p.plan || p, dx = P.x - p.x, dz = P.z - p.z, lat = dx * ax.lx + dz * ax.lz, fh = S.w === 'fh', g = fh ? 1 : -1, h = Math.sin(S.hitT * 91.7) * 43758.5, rnd = h - Math.floor(h);
-    const s = stanceFor({ id: this.info.id, wing: S.w, hands: this.info.bh, out: -lat * g, inn: dx * ax.fx + dz * ax.fz, speed: -(p.vx * ax.lx + p.vz * ax.lz) * g, r: rnd });
+    const s = stanceFor({ id: this.info.id, wing: S.w, hands: this.info.bh, out: -lat * g, inn: dx * ax.fx + dz * ax.fz, speed: -(p.vx * ax.lx + p.vz * ax.lz) * g, r: rnd, need: S.need = slide ? S.need || 0 : -lat * g / Math.max(0.12, rem), slide });
     const now = Math.atan2(l.z - r.z, l.x - r.x), aim = stanceAngle(s) * g; let turn = Math.atan2(Math.sin(aim - now), Math.cos(aim - now)); turn = Math.sign(turn) * Math.max(0, Math.abs(turn) - 0.12); // close enough stays as recorded
     const span = Math.hypot(l.x - r.x, l.z - r.z), size = clamp((s > 0.6 ? 0.88 : 0.76) / this.s / Math.max(1, span), 0.9, 1.5), cx = (l.x + r.x) / 2, cz = (l.z + r.z) / 2, at = q => { const x = q.x - cx, z = q.z - cz; return { x: cx + (x * Math.cos(turn) - z * Math.sin(turn)) * size, z: cz + (z * Math.cos(turn) + x * Math.sin(turn)) * size }; };
     return { s, turn, size, cx, cz, L: at(l), R: at(r), first: fh ? 'R' : 'L' };

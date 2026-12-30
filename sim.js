@@ -132,7 +132,11 @@ export const FOOTING = { hard: { go: 9.5, stop: 11.5 }, clay: { go: 9.2, stop: 8
 export const SERVE = { mid: 2.05, wide: 3.95, tee: 0.22, pull: 0.95, short: 4.2, deep: 5.95 };
 export const RETURN = { x0: 1.4, x1: 5.7, z0: 8.5, z1: 16.4, second: 0.7, lean: 0.8 };
 // Sliding into a stroke: how long before contact it may start, the sideways speed it needs (m/s), then the chance and length in seconds on each surface.
-export const GROUND = /forehand|backhand/, SLIDE = { lead: 0.24, speed: 3, clay: { chance: 0.8, time: 0.36 }, hard: { chance: 0.2, time: 0.24 }, grass: { chance: 0.15, time: 0.2 } };
+export const GROUND = /forehand|backhand/, SLIDE = { lead: 0.24, speed: 3, clay: { chance: 1, time: 0.36 }, hard: { chance: 0.85, time: 0.26 }, grass: { chance: 0.4, time: 0.22 },
+  // How readily each player slides away from clay: [forehand, backhand]. Sinner, Alcaraz and Djokovic do it off both legs, Federer rarely.
+  who: { sinner: [0.95, 0.95], djokovic: [0.9, 1], alcaraz: [0.95, 0.9], nadal: [0.55, 0.45], wawrinka: [0.4, 0.25], federer: [0.35, 0.2] } };
+// The chance of a slide into this ball: v = running speed, late = metres the player will still be short of it at contact.
+export const slideChance = (id, wing, k, v, late) => { const own = (SLIDE.who[id] || [0.6, 0.6])[wing === 'fh' ? 0 : 1], need = clamp((v - 2.8) / 1.4, 0.15, 1) * 0.65 + clamp(late / 0.6, 0, 1) * 0.35; return SLIDE[k].chance * (k === 'clay' ? 0.7 + 0.3 * own : own) * (k === 'clay' ? 0.55 + 0.45 * need : need); };
 export const TURN = { boost: 1.08, fade: 0.42, stop: 0.5, side: 0.38, plant: 0.2, from: 3, brake: 6.8, back: 4.5 };
 // Two people playing each other online. Solo play does not use any of this. serve = share of the usual serve speed, react and read = seconds before a player runs for a rally ball and for a serve,
 // turn = share of the usual cost of stopping and turning at speed, grip = extra push-off, err = share of the usual spread, edge = share of the extra spread near the lines, on Topspin and Flat.
@@ -462,7 +466,7 @@ export class Match {
     const sw = p.swing, left = sw && !sw.serve && !sw.done && GROUND.test(sw.clip.key) ? sw.hitT - this.t : 9;
     if (left < SLIDE.lead && !sw.slid) {
       const fast = Math.abs(p.vx) > SLIDE.speed && Math.abs(p.vx) > Math.abs(p.vz), k = this.court.surface;
-      if (fast) { sw.slid = true; if (p.slide <= 0.05 && rnd() < SLIDE[k].chance) { p.slid = this.t + 1; p.slide = SLIDE[k].time; p.openStance = 1; this.emit('stop', { i, x: p.x, z: p.z, vx: p.vx, vz: p.vz }); } }
+      if (fast) { sw.slid = true; if (p.slide <= 0.05 && rnd() < slideChance(p.info.id, sw.w, k, Math.abs(p.vx), p.plan ? Math.hypot(p.plan.x - p.x, p.plan.z - p.z) - Math.hypot(p.vx, p.vz) * left : 0)) { p.slid = this.t + 1; p.slide = SLIDE[k].time; p.openStance = 1; this.emit('stop', { i, x: p.x, z: p.z, vx: p.vx, vz: p.vz }); } }
     }
     if (p.slide <= 0.02) p.openStance = Math.max(0, (p.openStance || 0) - dt * 4.5);
     // Persistent match stamina: drains on sprints/slides, recovers slowly between points, and gets a real-world-style boost on odd changeovers.
