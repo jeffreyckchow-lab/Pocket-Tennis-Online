@@ -48,19 +48,17 @@
         <div class="seg" id="mode" role="group" aria-label="Singles or doubles"><button type="button" data-v="singles">Singles</button><button type="button" data-v="doubles">Doubles</button></div>
         <button type="button" class="lineup" id="lineup" data-go="players"></button>
       </div>
-      <div class="play-row">
-        <button type="button" class="cta play-cta" id="play"><b>PLAY NOW</b><span id="sum"></span></button>
+      <div class="pickct" id="pickct">
+        <button type="button" data-step-court="-1" aria-label="Previous court">&#8249;</button>
+        <button type="button" class="ctnow" data-go="court"><img id="ctimg" alt=""><span><b id="ctname"></b><small id="ctkind"></small></span></button>
+        <button type="button" data-step-court="1" aria-label="Next court">&#8250;</button>
+      </div>
+      <button type="button" class="cta play-cta" id="play"><b>PLAY NOW</b><span id="sum"></span></button>
+      <div class="more-row">
         <button type="button" class="cta side-cta" id="resume" hidden>Continue</button>
-        <button type="button" class="cta side-cta" id="prac">Practice rally</button>
+        <button type="button" class="cta side-cta" id="online">Play online</button>
+        <button type="button" class="cta side-cta" id="prac">Practice</button>
       </div>
-      <div class="room-card">
-        <button type="button" class="room-create" id="create-room">CREATE ROOM</button>
-        <div class="room-join-row">
-          <input type="text" id="room-inp" class="room-home-inp" placeholder="4-LETTER CODE" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Enter 4-letter room code">
-          <button type="button" class="room-join" id="join-room">JOIN ROOM</button>
-        </div>
-      </div>
-      <div class="qcourts" id="qcourts" aria-label="Quick court select"></div>
     </div>
   </section>
   <section class="pg" data-p="players" hidden>
@@ -93,6 +91,16 @@
 </div>
 
 <div id="wipe" aria-hidden="true"></div>
+<dialog id="net">
+  <h2>Play online</h2>
+  <p>One of you creates a room and shares its code. The other types the code in here.</p>
+  <button type="button" class="room-create" id="create-room">CREATE ROOM</button>
+  <div class="room-join-row">
+    <input type="text" id="room-inp" class="room-home-inp" placeholder="4-LETTER CODE" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Enter 4-letter room code">
+    <button type="button" class="room-join" id="join-room">JOIN ROOM</button>
+  </div>
+  <div class="acts"><button type="button" class="btn" id="net-close">Close</button></div>
+</dialog>
 <dialog id="dlg"><h2 id="dt"></h2><div id="db"></div><div class="acts"><button class="btn big" id="d1"></button><button class="btn" id="d2"></button></div></dialog>
 <script type="module" src="game.js"></script>
 </body>

@@ -275,6 +275,7 @@ Jeffrey: "add doubles mode. if not online, i control one player, and there are 3
 - Measured with the computer on all four, Pro: about 5 shots a point, 79% of service games held.
 - Menu: singles or doubles first, then who plays, then how (computer, practice, online). Check short screens too: a phone browser with its address bar leaves about 680 px upright and 340 px sideways.
 - The same player may be picked more than once, solo or online (Jeffrey: "allow choosing same player"). `unlike()` gives the second one another outfit; it is saved under `id#1` and so on.
+- Menu tidy: home is mode, court (full name, arrows; the middle opens Court), Play now, then Continue, Play online and Practice. Room codes live in their own dialog, `#net`, which must close before `#dlg` opens. Away from home the top menu has a dark bar, so ad boards never sit behind the words.
 
 ## Lobs and smashes
 
