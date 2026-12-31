@@ -275,3 +275,14 @@ Jeffrey: "add doubles mode. if not online, i control one player, and there are 3
 - Measured with the computer on all four, Pro: about 5 shots a point, 79% of service games held.
 - Menu: singles or doubles first, then who plays, then how (computer, practice, online). Check short screens too: a phone browser with its address bar leaves about 680 px upright and 340 px sideways.
 - The same player may be picked more than once, solo or online (Jeffrey: "allow choosing same player"). `unlike()` gives the second one another outfit; it is saved under `id#1` and so on.
+
+## Lobs and smashes
+
+Jeffrey: "the lob seems easy to get smashed too". Before, a computer player at the net (within 4.5 m of it) smashed every lob, even one landing a metre from the baseline: it ran back at full sprint, met the ball at up to 3 m high and hit it as hard as ever. All in `sim.js`, numbers in `OVER`, for singles and doubles, and for people and computer players alike.
+
+- Going back for an overhead is timed at 3.2 m/s after a turn. If that is not enough, the player lets the ball bounce, turns round and runs (`turned`), and cannot change their mind half way. A high ball is not volleyed on the run back either.
+- A smash hit from deep or going backwards loses up to a third of its pace and misses more (`strain`).
+- A person's lob aims 0.4 m deeper, and one hit in balance flies a little lower, so there is less time to get under it. The computer aims its own lobs 0.5 m shorter than that, about as before.
+- Short lobs (inside 8 m) and lobs against a player already standing back are treated much as before.
+
+Check with `node tools/lob.mjs <folder with sim.js> <level> singles|doubles <points>` (lobs by a stand-in for a person) and `tools/net.mjs` (the computer lobs a person at the net, and computer against computer).
