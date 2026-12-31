@@ -107,8 +107,12 @@ export const STROKES = {
   power: { v: 37, dv: 9, top: 900, lift: 5, margin: 0.16, depth: 9.6, risk: 1 }, // called Flat in the game
   slice: { v: 21, dv: 3, top: -1700, lift: 0, margin: 0.35, depth: 9.0, risk: 0.75 },
   drop: { v: 13, dv: 1, top: -2300, lift: 0, arc: 0.2, margin: 0.25, depth: 2.6, risk: 1.0 },
-  lob: { v: 21, dv: 1, top: 1500, lift: 6, arc: 0.75, margin: 3, depth: 9.9, risk: 0.9 },
+  lob: { v: 21, dv: 1, top: 1500, lift: 6, arc: 0.75, margin: 3, depth: 10.3, risk: 0.9 },
 };
+// Overheads. Going back for a lob is slower than running: turn = seconds to turn sideways, speed = metres per second while still facing the ball, from = metres back that cost nothing.
+// run = metres back beyond which a player who gives up the overhead turns round and runs, and cannot change their mind. near and far = metres from the net between which a smash fades from full to soft,
+// back = metres of retreat that count as much, pace = share of the pace lost, err = extra spread. flat = how much lower a lob hit in balance flies (radians): less time to get under it. high = metres up at which a ball counts as a lob. safe = how much shorter the computer aims its own lobs.
+export const OVER = { turn: 0.3, speed: 3.2, from: 0.7, run: 1.5, near: 5, far: 9, back: 5, pace: 0.32, err: 1.3, flat: 0.06, high: 3.5, safe: 0.5 };
 // A player's own version of a stroke. Federer's slice is a knife: quick, close to the net and heavily underspun (measured at about 3,700 rpm in match film), so it stays low.
 // hard = metres per second added by a full hold of the button, deep = metres of length added by it.
 export const OWN = { federer: { slice: { v: 24.8, hard: 1.8, deep: 1.6, dv: 3, top: -3400, lift: 0, margin: 0.1, depth: 7.6, risk: 0.75 } } };
@@ -332,7 +336,7 @@ export class Match {
     this.hitT = this.t; if (this.isServe) this.heavy = 0;
     this.last = i; this.hits++; this.bounces = 0; this.live = true; this.netTouch = false; this.stats.shots++;
     this.path = this.predict(); for (const n of this.foes(i)) this.p[n].split = 0.34; { const first = this.isServe && this.hits === 1, st = first ? this.stats.serve : this.stats.top; st[team(i)] = Math.max(st[team(i)], speed); this.easy = !first && this.hits > 2 && q > 0.5; }
-    for (const n of this.foes(i)) { const o = this.p[n]; o.plan = null; o.stroke = null; if (!o.swing?.done) o.swing = null; o.think = o.level ? o.level.react * (1.3 - o.s.reflex / 100) + 0.05 : this.duel ? (this.isServe && this.hits === 1 ? this.duel.read : this.duel.react) : HUMAN.react; if (o.level && this.isServe && this.hits === 1) o.think = Math.max(o.think, HUMAN.react); o.home = null; o.lost = false; } this.assign(); // reading a serve takes the computer as long as it takes you
+    for (const n of this.foes(i)) { const o = this.p[n]; o.plan = null; o.stroke = null; if (!o.swing?.done) o.swing = null; o.think = o.level ? o.level.react * (1.3 - o.s.reflex / 100) + 0.05 : this.duel ? (this.isServe && this.hits === 1 ? this.duel.read : this.duel.react) : HUMAN.react; if (o.level && this.isServe && this.hits === 1) o.think = Math.max(o.think, HUMAN.react); o.home = null; o.lost = false; o.z0 = Math.abs(o.z); o.turned = false; } this.assign(); // reading a serve takes the computer as long as it takes you
     for (const n of this.foes(i)) { const o = this.p[n]; if (o.human && o.buffer && (o.held || this.t - o.buffer.t < (o.buffer.type === 'lob' ? 1 : 0.35)) && this.mayPlay(n, o.buffer.type)) { o.stroke = o.buffer.type; o.charge = 0; o.held = true; }
     o.buffer = null; } this.emit('hit', { i, shot: type, speed, q, serve: this.isServe && this.hits === 1 });
   }
@@ -416,7 +420,7 @@ export class Match {
   // ---- footwork and strokes
   // lag = seconds before the player can start to run
   planFor(p, type, lag = 0) {
-    const path = this.path; if (!path) return null; let best = null; const L = p.level; let tb = null;
+    const path = this.path; if (!path) return null; let best = null; const L = p.level; let tb = null; const high = path.some(q => q.n === 0 && q.y > OVER.high);
     const wings = ['fh', 'bh'];
     // A person coming forward wants the ball out of the air: they may volley from anywhere inside the baseline, and are not sent back to wait for the bounce.
     const up = p.human ? Math.abs(p.z) < 11.9 && (p.net || p.moveZ * p.side < -0.25 || p.vz * p.side < -1.5) : this.wide > COURT.single && p.net && Math.abs(p.z) < 9;
@@ -426,12 +430,13 @@ export class Match {
       if (q.n >= 2) break; if (q.n === 1 && tb === null) tb = q.t;
       const near = Math.abs(q.z) < (up ? 11.2 : 8.5); let kind = null;
       if (q.y > 2.05 && q.y < 3.0 && Math.abs(q.z) < 10.5) kind = 'smash'; else if (q.n === 0) { if (!near || q.y > 2.05) continue; kind = 'volley'; } else if (q.t - tb < HALF && q.y > 0.07 && q.y < 0.62) kind = 'half'; else if (q.y > 1.9) continue;
-      if ((q.y < 0.18 && kind !== 'half') || (type === 'lob' && kind === 'smash')) continue;
+      if ((q.y < 0.18 && kind !== 'half') || (kind === 'smash' && type === 'lob') || (p.turned && q.n === 0)) continue;
       for (const w of wings) {
         if (kind === 'smash' && w === 'bh') continue;
         const c = p.clipFor(type, w, kind), tx = q.x - c.ox, tz = q.z - c.oz;
         if (tz * p.side < 0.7) continue;
-        const roll = up ? Math.min(0.28, left * 0.5) : 0, d = Math.hypot(tx - p.x - p.vx * roll, tz - p.z - p.vz * roll), need = d > p.max * p.max / ACCEL ? d / p.max + p.max / ACCEL : 2 * Math.sqrt(d / ACCEL), away = -((tx - p.x) * p.vx + (tz - p.z) * p.vz) / Math.max(d, 0.3), late = Math.max(0, need + (away > 1 ? 2 * away / TURN.back * Math.min(1, d) : 0) - left + lag);
+        const roll = up ? Math.min(0.28, left * 0.5) : 0, d = Math.hypot(tx - p.x - p.vx * roll, tz - p.z - p.vz * roll), need = d > p.max * p.max / ACCEL ? d / p.max + p.max / ACCEL : 2 * Math.sqrt(d / ACCEL), away = -((tx - p.x) * p.vx + (tz - p.z) * p.vz) / Math.max(d, 0.3); let late = Math.max(0, need + (away > 1 ? 2 * away / TURN.back * Math.min(1, d) : 0) - left + lag), back = kind === 'smash' || (q.n === 0 && high) ? tz * p.side - Math.abs(p.z) : 0;
+        if (back > OVER.from) { const short = OVER.turn * Math.min(1, back / 2) + back / OVER.speed - left + lag; if (short > 0.05) continue; late = Math.max(late, short); } // no time to get behind it: let it bounce
         let cost = late * 7 + (kind === 'half' ? 1.75 - 0.35 * touch(p.s, w === 'fh') : Math.abs(q.y - c.oy) * 1.3) + d * 0.06 + left * 0.28 + (w === 'bh' ? 0.12 : 0) + (kind === 'smash' ? -0.35 : 0) + (left < 0.22 ? 0.5 : 0);
         if (p.plan && p.plan.w === w) cost -= 0.12;
         if (up) cost += q.n === 0 ? -0.6 : 0.35 * Math.max(0, tz * p.side - Math.abs(p.z));
@@ -450,6 +455,7 @@ export class Match {
       if (p.stroke) { if (p.held) p.charge = Math.min(1, p.charge + dt / 0.75); }
       const ready = p.think <= 0 && !p.lost;
       if (ready && free() && (p.stroke || (p.human && this.assist)) && (!p.plan || (this.t - (p.planT || 0) > 0.1 && p.plan.t - this.t > 0.4))) { p.plan = this.planFor(p, p.stroke || 'normal'); p.planT = this.t; }
+      if (ready && p.plan && p.plan.kind !== 'smash' && Math.abs(p.plan.z) - Math.abs(p.z) > OVER.run && this.path.some(q => q.n === 0 && q.y > OVER.high)) p.turned = true; // back turned to the ball: it has to bounce now
       const P = p.plan, joy = p.human && Math.hypot(p.moveX, p.moveZ) > 0.25 && !(this.assist && this.isServe && this.hits === 1); // the player goes to the serve even while the stick is still held to one side
       if (P && ready && !leave && (p.stroke || !joy)) { gx = P.x; gz = P.z; urgent = true; }
       p.set = P && Math.hypot(P.x - p.x, P.z - p.z) < 0.4 ? (p.set || 0) + dt : 0;
@@ -557,15 +563,16 @@ export class Match {
     p.stam = clamp(p.stam - stCost * (1.2 - Math.min(0.4, (sk.stam ?? 65) * 0.004)), 0.42, 1);
     if (!fh && S.top > 0) { v *= 0.95; top *= 0.8; }
     if (S.top < 0) side = (fh ? 1 : -1) * p.mir * p.side * 35;
+    const strain = volley === 'smash' ? clamp((Math.abs(P.bz) - OVER.near) / (OVER.far - OVER.near), 0, 1) * 0.6 + clamp((Math.abs(p.z) - (p.z0 ?? 99)) / OVER.back, 0, 1) * 0.4 : 0; // a smash from deep, or hit going backwards
     if (volley === 'volley') { v = type === 'power' ? 27 : type === 'drop' ? 9 : type === 'lob' ? 15 : 21; top = type === 'lob' ? 0 : -500 * RPM; margin = type === 'lob' ? 2.5 : 0.18; depth = type === 'drop' ? 2.4 : 8.2; }
-    if (volley === 'smash') { v = 42; top = 300 * RPM; margin = 0.25; depth = 7.8; }
+    if (volley === 'smash') { v = 42; top = 300 * RPM; margin = 0.25; depth = 7.8; v *= 1 - OVER.pace * strain; }
     if (half) { // The other player's pace does the work. Topspin sends it back early, slice takes the pace off.
       if (type === 'drop') { v = 10; top = -1200 * RPM; margin = 0.2; depth = 2.6; } else if (type === 'lob') { v = 16; top = 200 * RPM; margin = 2.6; depth = 9.6; }
       else if (type === 'slice') { v = 15 + Math.abs(b.z) * 0.35; top = -900 * RPM; margin = 0.3; depth = 7.4; } else { v = clamp(12 + P.v * 0.55 + ch * 4, 17, 27); top = 500 * RPM; margin = 0.3; depth = 9.3; if (L && Math.abs(b.z) > 9.5) { v = clamp(v * 1.22, 25, 31); top = 1300 * RPM; } } // picked up at the baseline, the computer drives through it instead of floating it back
     }
     let az;
     if (p.human) { const t = this.humanAim(p, type, depth); tx = t.x; depth = t.depth; }
-    else { const t = this.aiTarget(p, i, P, q); tx = t.x; depth = t.depth || depth; if (type === 'drop') depth = 2.7; }
+    else { const t = this.aiTarget(p, i, P, q); tx = t.x; depth = t.depth || depth; if (type === 'drop') depth = 2.7; if (type === 'lob' && !volley) depth -= OVER.safe; }
     let err = (0.34 + 0.5 * (1.15 - prec) + 0.5 * (1.05 - cons) + (1 - q) * 2.6) * (half ? 3 - 1.3 * touch(sk, fh) : S.risk) * (L ? L.err * 1.25 : 1);
     const flat = type === 'power' && !volley, inside = clamp((FLAT.line - Math.abs(P.bz)) / 2, 0, 1), trouble = flat || (p.human && type === 'topspin' && !volley) ? this.trouble(p, P, run) + RUSH.flat * Math.max(0, rush - 0.25) : 0; if (flat) err = (0.3 + 0.35 * (1.15 - prec) + 0.35 * (1.05 - cons)) * (L ? 0.55 + 0.45 * L.err : 1) * (FLAT.base + (FLAT.hold * ch)) * (1 + FLAT.trouble * trouble + FLAT.far * (1 - inside) + FLAT.q * (1 - q));
     const early = !volley && S.top > 0 && ch >= 0.5 && type !== 'lob' ? clamp(((p.set || 0) - 0.3) / 0.35, 0, 1) * (p.human ? ch : type === 'power' ? (0.6 + 0.4 * (L.smart || 0)) : 0) : 0; v *= 1 + (flat ? FLAT.set * inside : SET) * early;
@@ -578,10 +585,11 @@ export class Match {
     if (L && L.smart && P.late > 0.1 && !P.kind && S.top > 0 && !S.arc) { v *= 0.94; err *= 1 + 0.8 * L.smart; } // at full stretch even the best levels can only hit back with less pace and less control
     if (!p.human && !volley) err *= 1 + HOLD.heavy * (this.heavy || 0) * (1 - CALM.heavy * (L.smart || 0)); this.heavy = p.human && type === 'topspin' && !volley ? ch : 0; // a heavy ball is harder to control for the computer
     if (!volley && type !== 'drop') depth -= WEAK.short * (1 - CALM.short * (L?.smart || 0)) * (type === 'lob' ? 0.3 : 1) * clamp(WEAK.from - q, 0, 0.4); // a stretched or rushed reply drops short, and the other player can step in
+    if (strain) err *= 1 + OVER.err * strain;
     if (this.practice && !p.human) err *= 0.45; if (this.duel) err *= this.duel.err;
     if (this.wide > COURT.single && volley && !half) err = this.exchange(p, volley, err);
     tx += gauss() * err * (flat ? FLAT.side : p.human ? 0.34 : 0.62) * (p.human && !this.duel && !volley ? 1 - SOLO.steady * clamp(run * 1.6, 0, 1) : 1); if (p.human && !flat && q > 0.4 && edge < EDGE.free) { const m = 3.9 + (this.wide - COURT.single); tx = clamp(tx, -m, m); } depth += gauss() * err * (p.human && depth < 7 ? 0.5 : 0.95); if (p.human && !flat && q > 0.4 && depth > 11.3) depth = 11.3 + (depth - 11.3) * (type === 'topspin' ? 0.55 + 0.45 * ch : 0.55); const tz = -p.side * Math.max(1.4, depth);
-    const s = solveShot(b, tx, tz, v, top, side, margin, S.arc && !(volley && !half && type === 'drop') ? S.arc : 0); s.el += gauss() * (half ? 0.011 : flat ? FLAT.up : 0.0045) * err;
+    const s = solveShot(b, tx, tz, v, top, side, margin, S.arc && !(volley && !half && type === 'drop') ? S.arc - (type === 'lob' && !volley ? OVER.flat * clamp((q - 0.55) / 0.3, 0, 1) : 0) : 0); s.el += gauss() * (half ? 0.011 : flat ? FLAT.up : 0.0045) * err;
     launch(b, s); this.isServe = false; p.stroke = null; p.plan = null; p.held = false;
     p.net = !!((volley && !half) || (Math.abs(p.z) < (p.human ? 8.5 : 7.5)) || (!p.human && type !== 'drop' && Math.abs(p.z) < 9.5 && rnd() < sk.net / 90)); p.home = null; this.afterShot(p, i, P, type);
     this.emit('contact', { i, x: b.x, y: b.y, z: b.z }); this.afterHit(i, volley === 'smash' ? 'smash' : half ? 'half' : volley ? 'volley' : 'stroke', s.sp, q);
