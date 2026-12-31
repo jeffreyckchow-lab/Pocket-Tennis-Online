@@ -253,9 +253,12 @@ export class Figure {
     let want = serving || waitServe || !run || slide ? 0 : S && !thru ? (rem > 0 ? smooth(0.3, 0.42, rem) : smooth(0.24, 0.4, -rem)) : 1;
     this.lw += clamp(want - this.lw, -dt * 8, dt * 7); const lw = this.lw * this.lw * (3 - 2 * this.lw);
     // Upper body.
+    const one = S && isGround && !S.half && this.info.bh === 1 && S.w === 'bh';
     let top, fr, fade = 0.2;
     if (serving) { top = c.serve; fr = M.serving.t * 30; fade = 0.3; }
-    else if (S) { top = S.clip.key; fr = S.half ? S.clip.hit + (t - S.hitT) * 30 * BLOCK : (t - S.t0) * 30; fade = S.half ? 0.2 : rem > 0 ? 0.26 : 0.22; }
+    // The finish of a one-hander is held for a moment before the body comes back.
+    else if (S) { top = S.clip.key; fr = S.half ? S.clip.hit + (t - S.hitT) * 30 * BLOCK : (t - S.t0) * 30;
+      if (one) fr -= 30 * (/slice/.test(top) ? 0.07 : 0.17) * smooth(0.07, 0.36, -rem) * smooth(0.8, 0.45, -rem); fade = S.half ? 0.2 : rem > 0 ? 0.26 : 0.22; }
     else if (waitServe) { const k = D.clips[c.servewait], [, a = 0, b = k.n - 1] = k.info || []; this.sw = (this.sw ?? a) + dt * 30; if (this.sw > b) this.sw = a + (this.sw - b) % Math.max(1, b - a); top = c.servewait; fr = this.sw; fade = 0.4; }
     else if (M.phase === 'dead' && p.act === 'cheer' && p.cheer && M.phaseT > 0.35 && sp < 0.6) { top = c.cheer; fr = Math.min((M.phaseT - 0.35) * 30, D.clips[top].n - 1); fade = 0.35; }
     else if (this.lw > 0.5) { top = c.fwd; fr = this.phase; fade = 0.24; }
@@ -363,6 +366,7 @@ export class Figure {
     // The trunk tilts towards a low ball in one smooth move, planned from where the ball will be met.
     if (w > 0.001 && S && S.at && !S.half && off.y < 0) { const u = va.set(S.clip.ox * f * this.mir, 0, S.clip.oz * f).applyAxisAngle(UP, -yaw), l = Math.hypot(u.x, u.z); if (l > 0.1) { const a = Math.min(0.42, -off.y * this.s * 0.6) * w, q = new Q().setFromAxisAngle(vb.set(u.z / l, 0, -u.x / l), a / 3); for (const j of this.J.sp) this.spinG(j, q.clone()); } }
     if (w > 0.001) this.arm(off, w, hips, jump * w);
+    if (this.info.bh === 1) this.finish(dt, one ? -rem : -1, one && /slice/.test(S.clip.key));
     this.gw += clamp((ball && !serving ? (M.phase === 'dead' ? 0.35 : 0.85) : 0) - this.gw, -dt * 3.5, dt * 3.5); if (ball) (this.eye ||= new V()).copy(ball); if (this.gw > 0 && this.eye) this.gaze(this.eye, dt, this.gw);
     this.feet(feet, dt, { hit: isGround && rem > -0.24 && rem < 0.1, lift, free: serving || (S && S.serve) || jump * w > 0.3, sp, hop, slide: slide || !!this.lunge, soon: S && !S.serve ? smooth(0.36, 0.2, rem) * smooth(-0.35, -0.2, rem) : 0, px: S && this.pull && !S.serve ? this.pull.x * w * 7 : 0, pz: S && this.pull && !S.serve ? this.pull.z * w * 7 : 0 });
     this.apply();
@@ -379,7 +383,18 @@ export class Figure {
     if (two > 0.05) { const at = hold.applyQuaternion(this.G[this.R]).add(this.P[this.R]); this.reach(J.L.arm, at, two); this.setG(J.lh, this.G[J.lh].clone().slerp(this.G[this.R].clone().multiply(hg), two)); }
     this.miss = tip().distanceTo(to) * this.s;
     // The sleeve bones follow the upper arms.
-    for (const k of ['L', 'R']) for (const j of [J[k].tw[0]]) { const arm = this.P[J[k].arm[1]].clone().sub(this.P[J[k].arm[0]]).normalize(), child = this.P[J[k].tw[1]].clone().sub(this.P[j]); if (child.lengthSq() > 0.01) { qc.setFromUnitVectors(child.normalize(), arm); if (qc.w > 0.7) this.spinG(j, qc.clone()); } }
+    this.sleeves(['L', 'R']);
+  }
+  sleeves(ks) { const J = this.J;
+    for (const k of ks) for (const j of [J[k].tw[0]]) { const arm = this.P[J[k].arm[1]].clone().sub(this.P[J[k].arm[0]]).normalize(), child = this.P[J[k].tw[1]].clone().sub(this.P[j]); if (child.lengthSq() > 0.01) { qc.setFromUnitVectors(child.normalize(), arm); if (qc.w > 0.7) this.spinG(j, qc.clone()); } }
+  }
+  // The end of a one-handed backhand, set against film of Federer (Melbourne 2017, same camera side as the game): the arm goes up long and
+  // almost straight, hand above the head, in front of the shoulders and not behind them, and comes down only as the chest opens.
+  finish(dt, r, slice) {
+    const [a, b] = this.J.R.arm, to = r > 0.03 ? smooth(0.03, 0.15, r) * smooth(0.68, 0.36, r) : 0; this.fin = (this.fin || 0) + clamp(to - (this.fin || 0), -dt * 6, dt * 12); if (r > 0) { this.finUp = slice ? 0 : 0.8; this.finBack = slice ? 0.6 : 0.1; }
+    if (this.fin < 0.002) return; const u = va.copy(this.P[b]).sub(this.P[a]).normalize().clone(), v = vb.copy(this.P[a]).sub(this.P[this.J.L.arm[0]]), d = Math.atan2(u.x, u.z) - Math.atan2(v.x, v.z), past = -Math.atan2(Math.sin(d), Math.cos(d)); // how far the arm is behind the line of the shoulders
+    const el = Math.asin(clamp(u.y, -1, 1)), az = Math.atan2(u.x, u.z) + Math.max(0, past - this.finBack) * this.fin, up = el + Math.max(0, this.finUp - el) * this.fin * (this.finUp ? 1 : 0);
+    this.spinG(a, new Q().setFromUnitVectors(u, new V(Math.sin(az) * Math.cos(up), Math.sin(up), Math.cos(az) * Math.cos(up)))); this.sleeves(['R']);
   }
   gaze(ball, dt, w) {
     const J = this.J, to = va.set(ball.x, ball.y, ball.z).applyMatrix4(mi).sub(this.P[J.head]).normalize(); this.look.lerp(to, 1 - Math.exp(-dt * 11)); if (this.look.lengthSq() < 0.01) this.look.copy(to);
