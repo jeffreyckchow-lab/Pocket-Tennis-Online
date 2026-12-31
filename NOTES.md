@@ -274,3 +274,4 @@ Jeffrey: "add doubles mode. if not online, i control one player, and there are 3
 - Online: the host is 0; the guest is 2 on the same team, 1 as an opponent (`online`, `M.you`, `M.them`). Either person can pick the match type in the room. Each picks one computer player; the host picks the court and level. Your own menu choices come back after the match (`before`).
 - Measured with the computer on all four, Pro: about 5 shots a point, 79% of service games held.
 - Menu: singles or doubles first, then who plays, then how (computer, practice, online). Check short screens too: a phone browser with its address bar leaves about 680 px upright and 340 px sideways.
+- The same player may be picked more than once, solo or online (Jeffrey: "allow choosing same player"). `unlike()` gives the second one another outfit; it is saved under `id#1` and so on.

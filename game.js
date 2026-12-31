@@ -183,9 +183,13 @@ function mainColours(key, ref) {
     } return out;
   });
 }
-function makeFigure(info, courtId, layer, kitOverride) {
-  const skin = courtId === '02' && info.skins.wim ? 'wim' : 'default', key = info.id + skin, ref = info.skins[skin], U = kitUniforms(), tex = texture(key, ref, 'image/webp'), mat = bodyMaterial(tex, U, noise()), f = new Figure(D, info, bodyMesh(info, arr), mat, tex, layer), id = info.id; scene.add(f.root);
-  let ready = false; f.paint = () => { const light = v => Math.min(v.x, v.y, v.z) > 0.82, kit = cfg.ct === '02' ? { tee: light(U.teeM.value) ? '' : WHITE, shorts: light(U.shoM.value) ? '' : WHITE } : (kitOverride !== undefined ? kitOverride : cfg.kit?.[id]) || {}; U.dyeOn.value.set(ready && kit.tee ? 1 : 0, ready && kit.shorts ? 1 : 0); if (kit.tee) U.teeC.value.copy(rgb(kit.tee)); if (kit.shorts) U.shoC.value.copy(rgb(kit.shorts)); };
+// The same player may be on court more than once. The second one has an outfit of their own, and never the same as the first, so you can tell them apart.
+const ALT = [['#1d1e22', '#1d1e22'], ['#7cc4f0', '#1b2c57'], ['#f4dc3a', '#1f6fd6'], ['#0c8a8a', '#f58a24']].map(([tee, shorts]) => ({ tee, shorts })), sameKit = (a, b) => (a.tee || '') === (b.tee || '') && (a.shorts || '') === (b.shorts || '');
+const unlike = (ids, kits) => ids.reduce((out, id, i) => { const used = out.filter((k, j) => ids[j] === id), k = kits[i] || {}; out.push(used.some(u => sameKit(u, k)) ? ALT.find(a => !used.some(u => sameKit(u, a))) : k); return out; }, []);
+const kitKey = i => { const ids = cast(), n = ids.slice(0, i).filter(id => id === ids[i]).length; return ids[i] + (n ? '#' + n : ''); }, kitOf = i => unlike(cast(), cast().map((id, k) => cfg.kit?.[kitKey(k)]))[i] || {};
+function makeFigure(info, courtId, layer, kitOverride, slot) {
+  const skin = courtId === '02' && info.skins.wim ? 'wim' : 'default', key = info.id + skin, ref = info.skins[skin], U = kitUniforms(), tex = texture(key, ref, 'image/webp'), mat = bodyMaterial(tex, U, noise()), f = new Figure(D, info, bodyMesh(info, arr), mat, tex, layer); scene.add(f.root);
+  let ready = false; f.paint = () => { const light = v => Math.min(v.x, v.y, v.z) > 0.82, kit = cfg.ct === '02' ? { tee: light(U.teeM.value) ? '' : WHITE, shorts: light(U.shoM.value) ? '' : WHITE } : (kitOverride !== undefined ? kitOverride : kitOf(slot)) || {}; U.dyeOn.value.set(ready && kit.tee ? 1 : 0, ready && kit.shorts ? 1 : 0); if (kit.tee) U.teeC.value.copy(rgb(kit.tee)); if (kit.shorts) U.shoC.value.copy(rgb(kit.shorts)); };
   mainColours(key, ref).then(m => { U.teeM.value.copy(m.tee); U.shoM.value.copy(m.shorts); ready = true; f.paint(); }).catch(() => {});
   return f;
 }
@@ -220,7 +224,7 @@ let online = null; // two people: { humans, you }
 const teamName = t => M.p.filter((p, i) => team(i) === t).map(p => last(p.info.name)).join(' / ');
 const stam = t => { const P = M.p.filter((p, i) => team(i) === t), own = P.includes(M.p[me()]) ? M.p[me()].stam : P.reduce((a, p) => a + (p.stam ?? 1), 0) / P.length; return Math.max(0, Math.min(1, own ?? 1)); }; // the bar shows your own player, or the average of the other team
 const last = n => n.split(' ').slice(-1)[0], PAN = 8, SURF = { clay: 0, grass: 1, hard: 2 };
-function figures(menu = $('menu').hidden === false, kits = null) { figs.forEach(f => f.free(scene)); figs = cast(!menu && cfg.pr).map((id, i) => makeFigure(D.players.find(p => p.id === id), cfg.ct, menu ? 1 : 0, kits ? kits[i] : undefined)); }
+function figures(menu = $('menu').hidden === false, kits = null) { figs.forEach(f => f.free(scene)); figs = cast(!menu && cfg.pr).map((id, i) => makeFigure(D.players.find(p => p.id === id), cfg.ct, menu ? 1 : 0, kits ? kits[i] : undefined, i)); }
 function newMatch(score, seedOverride, kits = null, stats = null) {
   setSeed(seedOverride ?? ((Math.random() * 1e9) | 0)); const c = D.courts.find(q => q.id === cfg.ct);
   const four = dbl() && !cfg.pr; M = new (four ? Doubles : Match)({ humans: demo ? [] : online?.humans || [0], court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98, '11': 0.98, '12': 0.99, '13': 0.97 }[c.id], players: cast(cfg.pr).map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, tbMode: cfg.ln === 'tb' ? 'tiebreak' : 'standard', assist: cfg.as === 'auto', auto: demo, p2Human: net.active && !four, score, stats, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
@@ -574,13 +578,13 @@ let before = null; const own = () => { const o = {}; for (const k of ['md', 'me'
 let pair = 0; const shown = () => !dbl() ? [0, 1] : pair ? [1, 3] : [0, 2]; // the two players on the Players page
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (tag === 'button') e.type = 'button'; if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 function setPlayer(i, id) { cfg[SLOT[i]] = id; keepCfg(); figures(); figs[i].show1 = 0; setup(); }
-const step = (i, d) => { const ids = D.players.map(p => p.id).filter(id => id === cfg[SLOT[i]] || !cast().includes(id)); setPlayer(i, ids[(ids.indexOf(info(i).id) + d + ids.length) % ids.length]); };
+const step = (i, d) => { const ids = D.players.map(p => p.id); setPlayer(i, ids[(ids.indexOf(info(i).id) + d + ids.length) % ids.length]); };
 function chips(id, list, key) { $(id).replaceChildren(...list.map(([v, t]) => { const b = el('button', '', t); b.dataset.v = v; b.setAttribute('aria-pressed', cfg[key] === v); b.onclick = () => { cfg[key] = v; keepCfg(); if (key === 'gq') { quality(v === 'low' ? 0 : 2); seen = slow = 0; } if (key === 'vw') { setCourt(court); figures(true); stageFor(true); } if (key === 'td' && arena) { arena.setTime(v); renderer.shadowMap.once = false; } setup(); }; return b; })); }
 const KITS = [['Classic white', '#f4f4f2', '#f4f4f2'], ['Night', '#1d1e22', '#1d1e22'], ['Navy and white', '#1b2c57', '#f4f4f2'], ['Red and black', '#d8283c', '#1d1e22'], ['Sky and navy', '#7cc4f0', '#1b2c57'], ['Yellow and blue', '#f4dc3a', '#1f6fd6'], ['Pink and white', '#f27aa8', '#f4f4f2'], ['Teal and orange', '#0c8a8a', '#f58a24']];
-function wear(o) { const kit = (cfg.kit ||= {})[info(who).id] ||= {}; for (const k in o) if (o[k]) kit[k] = o[k]; else delete kit[k]; keepCfg(); figs[who].paint(); setup(); }
+function wear(o) { const kit = (cfg.kit ||= {})[kitKey(who)] = { ...kitOf(who) }; for (const k in o) if (o[k]) kit[k] = o[k]; else delete kit[k]; keepCfg(); figs.forEach(f => f.paint()); setup(); }
 function outfit() {
   const white = cfg.ct === '02'; $('ofig').parentElement.classList.toggle('white', white); $('rule').hidden = !white;
-  if (who >= cast().length) who = 0; const p = info(who), kit = cfg.kit?.[p.id] || {}; $('ofig').dataset.f = who; $('oname').textContent = p.name;
+  if (who >= cast().length) who = 0; const p = info(who), kit = kitOf(who); $('ofig').dataset.f = who; $('oname').textContent = p.name;
   $('whom').replaceChildren(...(dbl() ? [0, 2, 1, 3] : [0, 1]).map(i => { const b = el('button', '', last(info(i).name)); b.setAttribute('aria-pressed', who === i); b.onclick = () => { who = i; setup(); }; return b; }));
   $('part').replaceChildren(...[['tee', 'Tee'], ['shorts', 'Shorts']].map(([k, t]) => { const b = el('button', '', t), d = el('i', kit[k] ? '' : 'none'); if (kit[k]) d.style.background = kit[k]; b.append(d); b.dataset.part = k; b.setAttribute('aria-pressed', part === k); b.onclick = () => { part = k; setup(); }; return b; }));
   $('dyes').replaceChildren(...DYES.map(([n, c]) => { const b = el('button', 'sw'); b.style.setProperty('--c', c); b.setAttribute('aria-label', n); b.title = n; b.setAttribute('aria-pressed', kit[part] === c); b.onclick = () => wear({ [part]: c }); return b; }));
@@ -590,9 +594,9 @@ function outfit() {
 const VIEWS = [['photo', 'Photo court'], ['3d', '3D stadium']], CAMS = [['tv', 'Broadcast'], ['close', 'Behind player']], LN = [['tb', 'Tiebreak'], ['quick', 'First to 2'], ['short', 'First to 4'], ['set', 'One set'], ['long', 'Best of 3']];
 function setup() {
   const ids = D.players.map(p => p.id), pick = (k, l, d) => { if (!l.includes(cfg[k])) cfg[k] = d; };
-  if (cfg.ln === 'practice') cfg.ln = 'quick'; // online, two people may both have chosen the same player
-  pick('me', ids, ids[0]); pick('op', online ? ids : ids.filter(i => i !== cfg.me), ids.find(i => i !== cfg.me)); pick('md', ['singles', 'doubles'], 'singles');
-  for (const k of ['pa', 'o2']) { const free = online ? ids : ids.filter(i => i !== cfg.me && i !== cfg.op && (k === 'pa' || i !== cfg.pa)); pick(k, free, free[0]); }
+  if (cfg.ln === 'practice') cfg.ln = 'quick';
+  pick('me', ids, ids[0]); pick('op', ids, ids.find(i => i !== cfg.me)); pick('md', ['singles', 'doubles'], 'singles');
+  for (const k of ['pa', 'o2']) pick(k, ids, ids.find(i => i !== cfg.me && i !== cfg.op && (k === 'pa' || i !== cfg.pa))); // different players to begin with; any may be chosen twice
   pick('ct', D.courts.map(c => c.id), '03'); pick('lv', Object.keys(LEVELS), 'pro'); pick('ln', LN.map(l => l[0]), 'set'); pick('sp', ['slow', 'easy', 'real'], 'real'); pick('as', ['auto', 'self'], 'auto');
   const court = D.courts.find(c => c.id === cfg.ct); pick('vw', ['photo', '3d'], 'photo'); pick('td', Object.keys(TIMES), 'day'); pick('cv', CAMS.map(c => c[0]), 'tv'); pick('gq', ['auto', 'high', 'low'], 'auto'); pick('rp', ['all', 'on', 'off'], 'on');
   shown().forEach((i, k) => { // left and right half of the Players page
@@ -651,8 +655,8 @@ function openLobby() {
   const byId = (id, d) => D.players.find(p => p.id === id) || D.players[d];
   // The host has the last word on what everyone sees, so the two screens never disagree for long.
   const sendPick = (extra = {}) => { const m = lobby.p[my]; net.send({ t: 'pick', id: m.id, kit: m.kit, ready: m.ready, cpu: m.cpu, ...(net.role === 'host' ? { ct: lobby.ct, lv: lobby.lv, md: lobby.md } : {}), ...extra }); };
-  // Nobody is on court twice in doubles, as far as the computer players go: each of them moves on to a free player.
-  const settle = () => { const m = lobby.p[my], o = lobby.p[1 - my], used = [m.id, o.id, ...(my ? [o.cpu] : [])]; if (!m.cpu || used.includes(m.cpu)) m.cpu = D.players.map(p => p.id).find(id => !used.includes(id)); };
+  // To begin with, the computer players are ones nobody has chosen. After that anyone may be picked twice.
+  const settle = () => { const m = lobby.p[my], o = lobby.p[1 - my], used = [m.id, o.id, ...(my ? [o.cpu] : [])]; if (!m.cpu) m.cpu = D.players.map(p => p.id).find(id => !used.includes(id)); };
   const change = (extra, all) => { lobby.p[my].ready = false; if (all) lobby.p[1 - my].ready = false; // a change that both people see asks both to say Ready again
     settle(); sendPick(extra); renderLobby(); };
 
@@ -668,7 +672,7 @@ function openLobby() {
     const seg = el('div', 'lmode'); for (const [v, t] of MODES) { const b = el('button', '', t); b.dataset.v = v; b.setAttribute('aria-pressed', lobby.md === v); b.onclick = () => { if (lobby.md === v) return; lobby.md = v; change({ md: v }, true); }; seg.append(b); }
 
     const who = row('Your player', wheel(byId(mine.id, 0).name, d => { mine.id = next(ids, mine.id, d); mine.kit = { ...(cfg.kit?.[mine.id] || {}) }; cfg.me = mine.id; keepCfg(); change(); }));
-    const cpuRow = four && row(lobby.md === 'with' ? `Opponent ${my + 1} (computer)` : 'Your partner (computer)', wheel(byId(mine.cpu, 2).name, d => { const used = [mine.id, opp.id, opp.cpu]; mine.cpu = next(ids.filter(i => i === mine.cpu || !used.includes(i)), mine.cpu, d); change(); }));
+    const cpuRow = four && row(lobby.md === 'with' ? `Opponent ${my + 1} (computer)` : 'Your partner (computer)', wheel(byId(mine.cpu, 2).name, d => { mine.cpu = next(ids, mine.cpu, d); change(); }));
 
     const grid = el('div', 'lkits'), orig = el('button', 'kit orig-kit', 'Orig'); orig.setAttribute('aria-pressed', !mine.kit.tee && !mine.kit.shorts);
     orig.onclick = () => { mine.kit = {}; if (cfg.kit) delete cfg.kit[mine.id]; keepCfg(); change(); }; grid.append(orig);
@@ -698,12 +702,12 @@ function openLobby() {
 
 function launchOnline() {
   if (!lobby || net.role !== 'host') return;
-  const [h, g] = lobby.p, md = lobby.md, all = D.players.map(p => p.id), used = new Set([h.id, g.id]), cpu = [h.cpu, g.cpu].map(id => { if (!id || used.has(id)) id = all.find(i => !used.has(i)); used.add(id); return id; });
+  const [h, g] = lobby.p, md = lobby.md, cpu = [h.cpu || cfg.pa, g.cpu || cfg.o2];
   before = own(); before.me = h.id;
   // Players 0 and 2 are the host's team. As partners the guest is number 2; as opponents number 1.
   const pick = md === 'with' ? { me: h.id, op: cpu[0], pa: g.id, o2: cpu[1] } : { me: h.id, op: g.id, pa: cpu[0], o2: cpu[1] }, humans = md === 'with' ? [0, 2] : [0, 1];
   Object.assign(cfg, pick, { md: md === 'singles' ? md : 'doubles', ct: lobby.ct, lv: lobby.lv, pr: false });
-  const seed = (Math.random() * 1e9) | 0, guest = humans[1], kits = cast().map((id, i) => i === 0 ? h.kit : i === guest ? g.kit : {});
+  const seed = (Math.random() * 1e9) | 0, guest = humans[1], kits = unlike(cast(), cast().map((id, i) => i === 0 ? h.kit : i === guest ? g.kit : {}));
   const c = {}; for (const k of ['me', 'op', 'pa', 'o2', 'md', 'ct', 'ln', 'sp', 'as', 'lv']) c[k] = cfg[k];
   net.send({ t: 'start', seed, cfg: c, kits, humans });
   beginOnline(seed, kits, humans, 0);
