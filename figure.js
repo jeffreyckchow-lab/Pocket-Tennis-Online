@@ -224,7 +224,7 @@ export class Figure {
     const dir = k === 'left' ? [1, 0] : k === 'right' ? [-1, 0] : k === 'back' ? [0, -1] : [0, 1], N = c.loop, H = []; for (let i = 0; i < N; i++) { this.read(c, i, this.q, this.p); for (let j = 0; j < this.B; j++) this.L[j].fromArray(this.q, j * 4); this.fk(); H.push(['L', 'R'].map(s => this.P[this.J[s].leg[2]].clone())); }
     const mean = [0, 1].map(n => H.reduce((a, h) => a.add(h[n]), new V()).divideScalar(N)); let v = 0, m = 0, x = 0, y = 0;
     for (let i = 0; i < N; i++) { const a = H[i], b = H[(i + 1) % N], n = a[0].y + b[0].y < a[1].y + b[1].y ? 0 : 1, u = -((b[n].x - a[n].x) * dir[0] + (b[n].z - a[n].z) * dir[1]) * 30 * this.s; if (u > 0.3) { v += u * u; m += u; } const w = 2 * Math.PI * i / N; x += (a[1].y - a[0].y) * Math.cos(w); y += (a[1].y - a[0].y) * Math.sin(w); }
-    return { dir, L: mean[0], R: mean[1], speed: m ? v / m : 1.5, at: Math.atan2(y, x) / (2 * Math.PI) };
+    return { dir, L: mean[0], R: mean[1], speed: m ? v / m : 1.5, tab: H.map(h => h.map(q => [(q.x * dir[0] + q.z * dir[1]) * this.s, q.y * this.s])), at: Math.atan2(y, x) / (2 * Math.PI) };
   }
 
   // ---- live motion: choose clips from what the simulated player is doing, then adapt the body to the ball and the ground
@@ -238,6 +238,8 @@ export class Figure {
     let run = was === 'run'; if (sp > (run ? 1.9 : 2.3) && far > (run ? 0.9 : 2.1) || sp > 3.7) run = true; else if (sp < 1.7 || far < 0.9) run = false; if (M.phase === 'dead' && sp < 3) run = false;
     const back = Math.abs(ang) > 1.95 && sp > 1.2 && !(sp > (this.kLeg === 'run' ? 2.6 : 3.2)); if (back) run = false; if (run !== (was === 'run') && this.hold > 0) run = !run; if (run !== (was === 'run')) this.hold = 0.18; this.hold = (this.hold || 0) - dt;
     const mv = run ? 'run' : 'step', clip = D.clips[c.fwd], gait = this.gait, rate = clamp(0.5 + 0.5 * sp / gait.speed, 0.7, 1.4), turns = dt * 30 * rate; this.phase = (this.phase + turns) % clip.loop;
+    // The run takes over from the feet as they are: start the stride where its feet match best, so no leg has to jump.
+    if (run && was !== 'run' && this.lw < 0.2 && this.ft && sp > 0.5) { let best = 9; const at = ['L', 'R'].map(k => { const q = this.ft[k]; return [((q.x - now.x) * now.vx + (q.z - now.z) * now.vz) / sp, q.h + this.ankle * this.s]; }), N = clip.loop; for (let i = 0; i < N; i++) { const h = gait.tab[i]; let e = 0; for (const n of [0, 1]) e += (h[n][0] - at[n][0]) ** 2 + 1.5 * (h[n][1] - at[n][1]) ** 2; if (e < best) { best = e; this.phase = i; } } }
     // Too late to stop for this ball (close to full speed, or still far from it): it is hit in full stride, and the legs keep running through the stroke.
     if (S && !S.serve && rem < 0.36 && rem > 0.2) this.through = !slide && (sp > 4.6 && far > sp * rem * 0.8 + 0.12 || sp > 2.2 && far > sp * rem + 0.8); else if (!S || rem > 0.36) this.through = false; if (slide) this.through = false; const thru = S && this.through && !slide && sp > 2;
     // How much of the legs belongs to running. It hands over to the set-up steps a third of a second before contact.
@@ -291,13 +293,16 @@ export class Figure {
     // Contact: move the hips, then the arm, so the strings meet the real ball.
     let w = 0; this.fk(); const off = ve.set(0, 0, 0).clone();
     if (S && S.at && !S.serve) {
-      w = rem > 0 ? smooth(0.3, 0, rem) : smooth(0.26, 0, -rem);
+      const wide_ = S.at.y < S.clip.oy ? clamp((S.clip.oy - S.at.y) / 0.5, 0, 1) * 0.16 : 0; w = rem > 0 ? smooth(0.3 + wide_, 0, rem) : smooth(0.26 + wide_, 0, -rem); // the lower the ball, the earlier the trunk starts down and the later it comes up
       off.set(S.at.x - (S.hx ?? now.x) - S.clip.ox, S.at.y - S.clip.oy, S.at.z - (S.hz ?? now.z) - S.clip.oz); if (off.length() > 1.2) off.setLength(1.2);
       if (S.half && rem < 0) { w = smooth(0.5, 0.1, -rem); off.y += Math.min(0.75, -rem * 3); } // lift through a half volley, so the racket clears the ground
       this.pull = { x: off.x * 0.45, z: off.z * 0.45 }; off.set(off.x * f * this.mir, off.y, off.z * f).divideScalar(this.s); // model units, before the body turn
       if (yaw) off.applyAxisAngle(UP, -yaw);
     }
-    const m = 1 / this.s, drop = clamp(off.y * (S && S.half ? 0.85 : 0.6), (S && S.half ? -0.5 : -0.4) * m, 0.14 * m), jump = Math.max(0, off.y - 0.32 * m) * 0.7; const hips = va.set(off.x * 0.45, drop, off.z * 0.45).multiplyScalar(w).clone(); hips.y += (hop - sink + 0.09 * this.tall * (1 - lw)) * m; hips.x -= sway * 0.018 * lightly * m;
+    // Low balls: on film (Alcaraz, Federer) the head stays near standing height at contact. The knees give a little, the trunk tilts and the racket drops; only a ball at the shins needs a real squat.
+    const m = 1 / this.s, under = Math.max(0, -off.y), drop = S && S.half ? clamp(off.y * 0.85, -0.5 * m, 0.14 * m) : off.y > 0 ? Math.min(off.y * 0.6, 0.14 * m) : -Math.min(0.17 * under + 0.4 * Math.max(0, under - 0.7 * m), 0.36 * m), jump = Math.max(0, off.y - 0.32 * m) * 0.7; const hips = va.set(off.x * 0.45, drop, off.z * 0.45).multiplyScalar(w).clone(); hips.y += (hop - sink + 0.09 * this.tall * (1 - lw)) * m; hips.x -= sway * 0.018 * lightly * m;
+    // Loading is a knee bend, not a kneel: the recorded swings dip far lower than the players do on film. Only a slide or a ball at the shins goes deep.
+    { const ground = isGround && !S.half, at = (this.P[this.J.L.leg[0]].y + this.P[this.J.R.leg[0]].y) / 2 + hips.y, to = ground ? (slide ? 0.66 : 0.82) - 0.4 * Math.max(0, 0.42 - (S.at?.y ?? 1)) : 0.55; this.floor = (this.floor ?? to) + clamp(to - (this.floor ?? to), -dt * 1.2, dt * 1.2); const k = this.floor * this.s * 18.25 / 1.87 * m - at; if (k > 0) hips.y += k * 0.75; }
     // Which way the clip itself turns the hips: celebrations and the walk between points turn right round, and the feet have to come along.
     { const l = this.P[this.J.L.leg[0]], r_ = this.P[this.J.R.leg[0]], h = S && M.phase !== 'dead' || serving || waitServe ? 0 : Math.atan2(r_.z - l.z, l.x - r_.x), d = Math.atan2(Math.sin(h - (this.hd || 0)), Math.cos(h - (this.hd || 0))); this.hd = (this.hd || 0) + clamp(d, -dt * 9, dt * 9); }
     // Feet are measured before the hips move, so they stay put while the body goes down.
@@ -332,6 +337,9 @@ export class Figure {
     const lift = (hop * m + jump * w);
     // Chest and head.
     this.tk = (this.tk ?? 0.55) + clamp((S ? 0.92 : M.phase === 'dead' ? 0.2 : 0.5) - (this.tk ?? 0.55), -dt * 2.5, dt * 2.5); const tw = -yaw * this.tk; if (Math.abs(tw) > 0.01) for (const j of this.J.sp) this.spinG(j, new Q().setFromAxisAngle(UP, clamp(tw, -1.5, 1.5) / 3));
+    // The trunk tilts towards a low ball in one smooth move, planned from where the ball will be met.
+    this.tip0 = w > 0.001 ? new V().fromArray(D.racketCentre).applyQuaternion(this.G[this.R]).add(this.P[this.R]) : null;
+    if (w > 0.001 && S && S.at && !S.half && off.y < 0) { const u = va.set(S.clip.ox * f * this.mir, 0, S.clip.oz * f).applyAxisAngle(UP, -yaw), l = Math.hypot(u.x, u.z); if (l > 0.1) { const a = Math.min(0.42, -off.y * this.s * 0.6) * w, q = new Q().setFromAxisAngle(vb.set(u.z / l, 0, -u.x / l), a / 3); for (const j of this.J.sp) this.spinG(j, q.clone()); } }
     if (w > 0.001) this.arm(off, w, hips, jump * w);
     this.gw += clamp((ball && !serving ? (M.phase === 'dead' ? 0.35 : 0.85) : 0) - this.gw, -dt * 3.5, dt * 3.5); if (ball) (this.eye ||= new V()).copy(ball); if (this.gw > 0 && this.eye) this.gaze(this.eye, dt, this.gw);
     this.feet(feet, dt, { hit: isGround && rem > -0.24 && rem < 0.1, lift, free: serving || (S && S.serve) || jump * w > 0.3, sp, hop });
@@ -342,8 +350,8 @@ export class Figure {
     const J = this.J, c = this.D.racketCentre, tip = () => vb.fromArray(c).applyQuaternion(this.G[this.R]).add(this.P[this.R]);
     // Remember how the other hand holds the racket, so a two-handed grip stays closed.
     const inv = this.G[this.R].clone().invert(), hold = this.P[J.lh].clone().sub(this.P[this.R]).applyQuaternion(inv), hg = inv.clone().multiply(this.G[J.lh]), handle = Math.hypot(hold.x, hold.y), two = smooth(1.5, 0.9, handle) * (hold.z < 0.5 && hold.z > -5 ? 1 : 0);
-    const to = tip().clone().addScaledVector(off, w).sub(hips); to.y -= up; to.y += Math.min(0, 0);
-    for (let n = 0; n < 8; n++) for (const [j, k] of [[J.R.arm[1], 0.45], [J.R.arm[0], 0.8], [J.sp[2], 0.35]]) {
+    const to = (this.tip0 || tip()).clone().addScaledVector(off, w).sub(hips); to.y -= up; to.y += Math.min(0, 0);
+    for (let n = 0; n < 12; n++) for (const [j, k] of [[J.R.arm[1], 0.45], [J.R.arm[0], 0.8], [J.sp[2], off.y < 0 ? 0.2 : 0.35]]) {
       const a = va.copy(tip()).sub(this.P[j]).normalize().clone(), b = vc.copy(to).sub(this.P[j]).normalize().clone(); qc.setFromUnitVectors(a, b); const r = new Q().copy(ID).slerp(qc, k); this.spinG(j, r);
     }
     if (two > 0.05) { const at = hold.applyQuaternion(this.G[this.R]).add(this.P[this.R]); this.reach(J.L.arm, at, two); this.setG(J.lh, this.G[J.lh].clone().slerp(this.G[this.R].clone().multiply(hg), two)); }
@@ -403,7 +411,7 @@ export class Figure {
       this.tw = (this.tw || 0) + clamp(clamp(over, -1.1, 1.1) - (this.tw || 0), -dt * 8, dt * 8); if (Math.abs(this.tw) > 0.005) { this.spinG(0, new Q().setFromAxisAngle(UP, this.tw)); this.spinG(this.J.sp[0], new Q().setFromAxisAngle(UP, -this.tw)); } }
     // Lower the hips until both feet can be reached with the knees still bent: a wide stance is a low stance.
     let need = 0; for (const k of ['L', 'R']) { const leg = this.J[k].leg, h = this.P[leg[0]], q = to_[k].p, len = (this.P[leg[0]].distanceTo(this.P[leg[1]]) + this.P[leg[1]].distanceTo(this.P[leg[2]])) * (0.992 - 0.017 * pl), d2 = (h.x - q.x) ** 2 + (h.z - q.z) ** 2; need = Math.max(need, (h.y - q.y - Math.sqrt(Math.max(4, len * len - d2))) * (pl > 0.5 && T[k].sw ? 0.4 : 1)); }
-{ const K = need > this.drop ? 24 : 16; this.dropV += ((need - this.drop) * K * K - 2 * K * this.dropV) * dt; this.drop = Math.max(0, this.drop + this.dropV * dt); if (!this.drop) this.dropV = 0; } if (this.drop > 0.01) { this.p[1] -= Math.min(this.drop, 0.12 / this.s); this.fk(); }
+{ const K = need > this.drop ? 24 : 16; this.dropV += ((need - this.drop) * K * K - 2 * K * this.dropV) * dt; this.drop = Math.max(0, this.drop + this.dropV * dt); if (!this.drop) this.dropV = 0; } if (this.drop > 0.01) { this.p[1] -= Math.min(this.drop, Math.max(0.12 / this.s, (this.P[this.J.L.leg[0]].y + this.P[this.J.R.leg[0]].y) / 2 - 0.82 / this.s)); this.fk(); }
     for (const k of ['L', 'R']) { const leg = this.J[k].leg; this.reach(leg, to_[k].p); this.untwist(k, to_[k].g, dt); const g = to_[k].g, was = this.foot[k].g; if (was) { const a = was.angleTo(g), m = dt * 22; if (a > m) g.slerp(was, 1 - m / a); was.copy(g); } else this.foot[k].g = g.clone(); this.setG(leg[2], g); } // no foot whips round faster than an ankle can
   }
   // An ankle turns about 25 degrees and no more. Beyond that the whole leg turns from the hip, and the foot gives way for the rest.
