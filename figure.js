@@ -423,6 +423,9 @@ export class Figure {
       if (dt >= 0.004) st.ov.copy(at).sub(st.out).divideScalar(dt); if (st.ov.length() > 9) st.ov.setLength(9); st.out.copy(at); st.og.copy(g);
       Object.assign(this.ft[k], { x: at.x, z: at.z, h: Math.max(0, at.y - base) }); to_[k] = { p: vb.copy(at).applyMatrix4(mi).clone(), g };
     }
+    // Running, the foot that comes through folds up behind the knee: the two feet never pass each other side by side on the ground.
+    { const e = { x: this.pv.x / Math.max(o.sp, 0.1), z: this.pv.z / Math.max(o.sp, 0.1) }, on = this.lw * smooth(1.4, 2.8, o.sp) * (1 - pl), L = this.foot.L, R = this.foot.R, gap = Math.hypot(L.out.x - R.out.x, L.out.z - R.out.z), v = (L.ov.x - R.ov.x) * e.x + (L.ov.z - R.ov.z) * e.z; this.fold ||= { L: 0, R: 0 };
+      for (const [k, a, b, g] of [['L', L, R, 1], ['R', R, L, -1]]) { const up = on * smooth(0.6, 0.12, gap) * smooth(0.3, 1.5, v * g) * Math.max(0, 0.32 - (a.out.y - b.out.y)); this.fold[k] += clamp(up - this.fold[k], -dt * 2.2, dt * 2.6); if (this.fold[k] > 0.002) to_[k].p.y += this.fold[k] / s; } }
     // Feet that end up crossed turn the hips towards them, under a chest that stays with the ball.
     { const hl = va.copy(this.P[this.J.L.leg[0]]).sub(this.P[this.J.R.leg[0]]), h = Math.hypot(hl.x, hl.z) || 1, x = to_.L.p.x - to_.R.p.x, z = to_.L.p.z - to_.R.p.z, across = (x * hl.x + z * hl.z) / h, ahead = (z * hl.x - x * hl.z) / h, a = Math.atan2(ahead, across), over = -Math.sign(a) * Math.max(0, Math.abs(a) - 1.2) * smooth(0, 0.18, -across * s + 0.05);
       this.tw = (this.tw || 0) + clamp(clamp(over, -1.1, 1.1) - (this.tw || 0), -dt * 8, dt * 8); if (Math.abs(this.tw) > 0.005) { this.spinG(0, new Q().setFromAxisAngle(UP, this.tw)); this.spinG(this.J.sp[0], new Q().setFromAxisAngle(UP, -this.tw)); } }
