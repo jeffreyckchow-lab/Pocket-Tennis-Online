@@ -47,7 +47,7 @@ export class Steps {
       if (!f.sw) { f.h = 0; f.pitch = Math.max(0, f.pitch - dt * 3.5); continue; }
       f.t += dt; const u = clamp(f.t / f.T, 0, 1), left = Math.max(0, f.T - f.t); let tx, tz;
       if (f.fix) { tx = f.tx; tz = f.tz; } else { const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2 * (1 - 0.7 * go); tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
-      if (!walk) { const bx = o.x + o.vx * left, bz = o.z + o.vz * left, d = Math.hypot(tx - bx, tz - bz), max = f.fix ? 0.6 + 0.04 * Math.min(4, sp) : REACH; if (d > max) { tx = bx + (tx - bx) * max / d; tz = bz + (tz - bz) * max / d; } }
+      if (!walk) { const bx = o.x + o.vx * left, bz = o.z + o.vz * left, d = Math.hypot(tx - bx, tz - bz), max = f.fix ? (o.wide ? 0.72 : 0.6 + 0.04 * Math.min(4, sp)) : REACH; if (d > max) { tx = bx + (tx - bx) * max / d; tz = bz + (tz - bz) * max / d; } }
       const e = ease(u); f.x = mix(f.fx, tx, e); f.z = mix(f.fz, tz, e); f.h = f.fh * (1 - e) + Math.sin(Math.PI * Math.pow(u, 0.85)) * f.lift; f.pitch = Math.sin(Math.PI * Math.min(1, u * 1.25)) * clamp(0.15 + Math.hypot(tx - f.fx, tz - f.fz) * 0.6, 0.15, 0.6);
       if (u >= 1) { f.sw = false; f.h = 0; f.fh = 0; down++; f.nx = f.nz = 0; o.land?.(f); }
     }
