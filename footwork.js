@@ -5,6 +5,9 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, u) => a + (b - a) * u;
 const ease = u => u * u * (3 - 2 * u);
 
+// No step lands further from the body than this, in metres. Longer ones lock the knee and pull the hips down; quick feet take one more step instead.
+const REACH = 0.52;
+
 export class Steps {
   constructor() { this.L = this.foot(); this.R = this.foot(); this.on = false; this.idle = 0; this.last = 'L'; }
   foot() { return { x: 0, z: 0, h: 0, pitch: 0, yaw: 0, sw: false, t: 0, T: 0.2, fx: 0, fz: 0, fh: 0, lift: 0.05, tx: 0, tz: 0, fix: false }; }
@@ -16,12 +19,13 @@ export class Steps {
     const sp = Math.hypot(o.vx, o.vz), moving = sp > 0.35, dx = moving ? o.vx / sp : 0, dz = moving ? o.vz / sp : 0, side = Math.abs(dx * o.lx + dz * o.lz);
     // Stride: quick and short when shuffling, longer and slower when walking between points.
     const walk = o.mode === 'walk', w = o.w + (walk ? 0 : 0.045 * Math.min(4, sp) * side), cyc = walk ? clamp((0.55 + 0.12 * sp) / Math.max(0.4, sp), 0.5, 1.1) : o.mode === 'adjust' ? 0.3 : mix(0.46, 0.31, clamp(sp / 3.4, 0, 1));
-    let s = sp * cyc; if (side > 0.5) s = Math.min(s, 2 * w - 0.12); const go = walk || sp > 3.5 ? 0 : o.start || 0, T = clamp((walk ? cyc * 0.42 : cyc * 0.46) * (1 - 0.3 * go), 0.11, 0.4), lift = walk ? 0.07 : 0.03 + 0.014 * sp + 0.03 * go;
+    let s = sp * cyc; if (side > 0.5) s = Math.min(s, 2 * w - 0.12); const go = walk || sp > 3.5 ? 0 : o.start || 0, T = clamp((walk ? cyc * 0.42 : cyc * 0.46) * (1 - 0.12 * go), 0.12, 0.4), lift = walk ? 0.07 : 0.03 + 0.014 * sp + 0.03 * go;
     const rest = (g, k = 0) => [o.x + (o.sx || 0) + o.vx * k + o.lx * g * w + o.fx * (o.fore || 0) * g, o.z + (o.sz || 0) + o.vz * k + o.lz * g * w + o.fz * (o.fore || 0) * g];
     const pair = [['L', this.L, 1], ['R', this.R, -1]];
     if (o.hop) { for (const [, f] of pair) this.go(f, 0.23 + (f === this.L ? 0.02 : 0) * (o.hopSide || 0), 0.055); this.hop = true; }
     if (o.stance) { // set the back foot first, then the front one
-      for (const [k, f] of pair) { const q = o.stance[k], lead = k === o.stance.first ? 0.27 : 0.17, far = Math.hypot(f.x - q.x, f.z - q.z); f.tx = q.x; f.tz = q.z; if (o.left < lead && !f.set) { f.set = true; if (far > 0.05) this.go(f, clamp(o.left - 0.02, 0.09, k === o.stance.first ? 0.19 : 0.17), 0.035 + 0.05 * Math.min(1, far), true); } }
+      for (const [k, f] of pair) { const q = o.stance[k], lead = k === o.stance.first ? 0.27 : 0.17, far = Math.hypot(f.x - q.x, f.z - q.z); f.tx = q.x; f.tz = q.z; if (f.set && !f.sw && far > 0.2 && o.left > 0.13) f.set = false; // the body was still coming: one more small step into place
+        if (o.left < lead && !f.set) { f.set = true; if (far > 0.05) this.go(f, clamp(o.left - 0.02, 0.09, k === o.stance.first ? 0.19 : 0.17), 0.035 + 0.05 * Math.min(1, far), true); } }
     } else { this.L.set = this.R.set = false; }
     if (!o.skid && !this.hop) {
       let pick = null, worst = 0;
@@ -30,18 +34,21 @@ export class Steps {
         const [rx, rz] = rest(g), ex = f.x - rx, ez = f.z - rz, off = ex * dx + ez * dz, far = Math.hypot(ex, ez); let need = moving ? Math.max(-off - s / 2, (Math.abs(ex * dz - ez * dx) - 0.26), far - s / 2 - 0.2, off < 0 ? gap - 1.12 : -1) : far - 0.15;
         need = Math.max(need, ((other.x - f.x) * o.lx + (other.z - f.z) * o.lz) * g - 0.06 - (far < 0.12 ? 9 : 0)); // never stand with crossed feet
         if (go > 0.3 && (dx * o.lx + dz * o.lz) * g > -0.3 && !f.sw && off < 0.06) need = Math.max(need, 0.02 - off + 0.1 * go); // setting off: the foot on that side goes with the body, not after it
+        if (moving && !walk && off < 0 && far > REACH + 0.06) need = Math.max(need, far - REACH); // about to be dragged
         if (need > worst) { worst = need; pick = f; }
       }
       // Light feet: while waiting, one foot now and then lifts and settles a few centimetres away.
       this.idle += dt; if (!pick && !moving && o.light > 0.2 && !this.L.sw && !this.R.sw && !o.stance && this.idle > mix(0.7, 0.3, o.light)) { this.last = this.last === 'L' ? 'R' : 'L'; pick = this[this.last]; pick.nx = (Math.random() - 0.5) * 0.09; pick.nz = (Math.random() - 0.5) * 0.09; }
-      if (pick) { this.idle = 0; this.go(pick, moving ? T : 0.19, moving ? lift : 0.035); }
+      if (pick) { this.idle = 0; this.go(pick, moving ? (o.stance && o.left > 0.2 && o.left < 0.5 ? clamp(o.left - 0.08, T, 0.3) : T) : 0.19, moving ? lift : 0.035); }
     }
     let down = 0;
     for (const [k, f, g] of pair) {
       if (o.skid) { const q = o.stance[k], u = 1 - Math.exp(-dt * 11); f.x += (q.x - f.x) * u + o.vx * dt * (1 - u); f.z += (q.z - f.z) * u + o.vz * dt * (1 - u); f.h += (0 - f.h) * u; f.sw = false; f.set = true; f.pitch *= 1 - u; continue; }
       if (!f.sw) { f.h = 0; f.pitch = Math.max(0, f.pitch - dt * 3.5); continue; }
       f.t += dt; const u = clamp(f.t / f.T, 0, 1), left = Math.max(0, f.T - f.t); let tx, tz;
-      if (f.fix) { tx = f.tx; tz = f.tz; } else { const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2 * (1 - 0.7 * go); tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
+      if (f.fix || o.stance && !o.skid && o.left > 0 && o.left - left < 0.32) { tx = f.tx; tz = f.tz; } else { // the last steps before a stroke already go to where that foot will stand
+        const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2 * (1 - 0.7 * go); tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
+      if (!walk) { const bx = o.x + o.vx * left, bz = o.z + o.vz * left, d = Math.hypot(tx - bx, tz - bz), max = f.fix ? (o.wide ? 0.72 : 0.6 + 0.04 * Math.min(4, sp)) : REACH; if (d > max) { tx = bx + (tx - bx) * max / d; tz = bz + (tz - bz) * max / d; } }
       const e = ease(u); f.x = mix(f.fx, tx, e); f.z = mix(f.fz, tz, e); f.h = f.fh * (1 - e) + Math.sin(Math.PI * Math.pow(u, 0.85)) * f.lift; f.pitch = Math.sin(Math.PI * Math.min(1, u * 1.25)) * clamp(0.15 + Math.hypot(tx - f.fx, tz - f.fz) * 0.6, 0.15, 0.6);
       if (u >= 1) { f.sw = false; f.h = 0; f.fh = 0; down++; f.nx = f.nz = 0; o.land?.(f); }
     }
