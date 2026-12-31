@@ -1,11 +1,15 @@
 // Match simulation: ball flight, bounces, footwork, strokes, opponent and scoring.
 // Units are metres and seconds. x is right, y is up, and the near player stands at z > 0.
-export const COURT = { half: 11.885, single: 4.115, service: 6.4, net: 0.914, post: 1.07 };
+export const COURT = { half: 11.885, single: 4.115, double: 5.485, service: 6.4, net: 0.914, post: 1.07 };
 const G = 9.81, R = 0.033, AREA = 0.5 * 1.21 * Math.PI * R * R / 0.058;
 const STEP = 1 / 120;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
-export const netHeight = x => COURT.net + (COURT.post - COURT.net) * Math.min(1, Math.abs(x) / 5.03);
+// The net rises to the singles sticks, or in doubles to the posts, which stand further out.
+export const posts = { x: 5.03 };
+export const netHeight = x => COURT.net + (COURT.post - COURT.net) * Math.min(1, Math.abs(x) / posts.x);
+// Player numbers: 0 and 1 face each other. In doubles 2 is the partner of 0 and 3 the partner of 1, so odd and even are the two teams. Scores and stats are kept per team.
+export const team = i => i & 1;
 
 let seed = 1;
 export const setSeed = s => { seed = s >>> 0 || 1; };
@@ -189,7 +193,7 @@ const FOLLOW = 0.85; // seconds of follow-through shown after a stroke
 export const newStats = () => ({ rally: 0, points: 0, shots: 0, won: [0, 0], aces: [0, 0], df: [0, 0], winners: [0, 0], errors: [0, 0], unforced: [0, 0], in: [0, 0], serves: [0, 0], serve: [0, 0], top: [0, 0] });
 export class Match {
   constructor(o) {
-    this.court = o.court; const W = o.wind || 0, wa = rnd() * 6.283; Object.assign(air, { rho: o.rho || 1, wx: Math.cos(wa) * W, wz: Math.sin(wa) * W }); this.foot = FOOTING[o.court.surface] || FOOTING.hard; this.duel = o.p2Human ? DUEL : null; this.p = [new Player(o.players[0], 1, o.clips, o.auto ? LEVELS[o.auto] : null), new Player(o.players[1], -1, o.clips, o.p2Human ? null : LEVELS[o.level || 'medium'])];
+    this.court = o.court; const W = o.wind || 0, wa = rnd() * 6.283; Object.assign(air, { rho: o.rho || 1, wx: Math.cos(wa) * W, wz: Math.sin(wa) * W }); this.foot = FOOTING[o.court.surface] || FOOTING.hard; this.cast(o); posts.x = this.wide > COURT.single ? 6.4 : 5.03;
     this.assist = o.assist !== false; this.practice = !!o.practice; this.best = o.best || 0; this.games = o.games || 3; this.sets = o.sets || 1; this.tbMode = o.tbMode || 'standard';
     this.t = 0; this.events = []; this.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
     this.score = { pts: [0, 0], games: [0, 0], sets: [0, 0], done: [], server: rnd() < 0.5 ? 0 : 1, tb: false };
@@ -197,6 +201,18 @@ export class Match {
     this.stats = newStats(); if (o.stats) for (const k in this.stats) if (o.stats[k] !== undefined) this.stats[k] = structuredClone(o.stats[k]);
     this.over = false; this.fault = 0; this.setupPoint();
   }
+  // Doubles (doubles.js) replaces the short methods from here to the next empty line; everything else is shared.
+  cast(o) { this.wide = COURT.single; this.duel = o.p2Human ? DUEL : null; this.p = [new Player(o.players[0], 1, o.clips, o.auto ? LEVELS[o.auto] : null), new Player(o.players[1], -1, o.clips, o.p2Human ? null : LEVELS[o.level || 'medium'])]; }
+  get returner() { return 1 - this.server; }
+  foes(i) { return [1 - i]; }
+  owes(i) { return this.last !== i; } // is it this player's turn to hit?
+  rival(i) { return this.p[1 - i]; } // the opponent this player watches
+  oppUp(i) { return Math.abs(this.p[1 - i].z) < 7; }
+  assign() {} mayPlay() { return true; } whiffed() {} afterShot() {}
+  homeFor(p) { const L = this.path && this.path.land; return p.home || { x: L ? L.x * -0.12 : 0, z: p.side * (p.net ? 3.4 : this.court.surface === 'clay' ? 13.6 : 13.1) }; }
+  restSpot(p) { return { x: p.x * 0.6, z: p.side * 12.8 }; }
+  serveMove(p) { const k = -this.sx; return { x: k * clamp((p.x + p.moveX * 1.5) * k, RETURN.x0, RETURN.x1), z: p.side * clamp((p.z + p.moveZ * 1.5) * p.side, RETURN.z0, RETURN.z1) }; } // choosing where to return from
+
   emit(type, d) { this.events.push({ type, ...d }); }
   get server() { const s = this.score; if (!s.tb) return s.server; const n = s.pts[0] + s.pts[1]; return ((n + 1) >> 1) % 2 ? 1 - s.server : s.server; }
   get deuceCourt() { return (this.score.pts[0] + this.score.pts[1]) % 2 === 0; }
@@ -217,7 +233,9 @@ export class Match {
   }
   setupPoint() {
     if (this.tbMode === 'tiebreak' && !this.score.tb && this.score.games[0] === 0 && this.score.games[1] === 0 && this.score.done.length === 0) this.score.tb = true;
-    if (this.practice) return this.setupFeed();
+    if (this.practice) return this.setupFeed(); this.place();
+  }
+  place() {
     const i = this.server, S = this.p[i], C = this.p[1 - i];
     S.reset(); C.reset();
     this.sx = S.side * (this.deuceCourt ? 1 : -1);
@@ -232,10 +250,10 @@ export class Match {
     const drive = t => t === 'topspin' || t === 'power';
     if (this.phase === 'serve' && this.server === idx && this.serving) { const S = this.serving; if (S.held && drive(S.type) && drive(type)) S.type = type; return; }
     if (this.phase === 'serve' && this.server === idx) { if (!this.serving && this.phaseT > 0.4) this.startServe(type); return; }
-    if (this.phase !== 'rally') return;
+    if (this.phase !== 'rally' || !this.mayPlay(idx, type)) return;
     // A second tap of Slice soon after the first is a lob.
     if (type === 'slice') { const again = this.t - (p.tapT || -9) < 0.4; p.tapT = this.t; if (again) type = 'lob'; } else p.tapT = -9;
-    if (this.last === idx) { p.buffer = { type, t: this.t }; p.held = true; return; }
+    if (team(this.last) === team(idx)) { p.buffer = { type, t: this.t }; p.held = true; return; }
     // The last button pressed is the shot that counts, right up to contact. Its power is built up from its own press,
     // except between Topspin and Flat with the finger still down: sliding from one to the other keeps the power.
     if (p.stroke !== type && !(p.held && drive(p.stroke) && drive(type))) p.charge = 0; p.held = true; if (p.swing && !p.swing.done) this.reswing(p, type); else { p.stroke = type; p.plan = null; }
@@ -254,18 +272,18 @@ export class Match {
   }
   tick(dt) {
     this.acc = (this.acc || 0) + dt;
-    while (this.acc >= STEP) { this.acc -= STEP; const w = this.was ||= [{}, {}, {}]; for (const i of [0, 1]) { const p = this.p[i], o = w[i]; o.x = p.x; o.z = p.z; o.vx = p.vx; o.vz = p.vz; } Object.assign(w[2], { x: this.ball.x, y: this.ball.y, z: this.ball.z }); this.step(STEP); }
+    while (this.acc >= STEP) { this.acc -= STEP; const n = this.p.length, w = this.was ||= Array.from({ length: n + 1 }, () => ({})); for (let i = 0; i < n; i++) { const p = this.p[i], o = w[i]; o.x = p.x; o.z = p.z; o.vx = p.vx; o.vz = p.vz; } Object.assign(w[n], { x: this.ball.x, y: this.ball.y, z: this.ball.z }); this.step(STEP); }
   }
-  // What to draw. The match moves in fixed steps that never line up with the screen's own, so pictures are taken between the last two steps. i = player, or 2 for the ball.
+  // What to draw. The match moves in fixed steps that never line up with the screen's own, so pictures are taken between the last two steps. i = player, or -1 for the ball.
   seen(i) {
-    if (!this.was) return null; const u = clamp((this.acc || 0) / STEP, 0, 1), a = this.was[i], b = i < 2 ? this.p[i] : this.ball, o = (this.now ||= [{}, {}, {}])[i], far = Math.hypot(b.x - a.x, b.z - a.z) > (i < 2 ? 0.3 : 1) ? 1 : u;
-    o.t = this.t - STEP * (1 - u); for (const k of i < 2 ? ['x', 'z', 'vx', 'vz'] : ['x', 'y', 'z']) o[k] = lerp(a[k], b[k], far); return o;
+    if (!this.was) return null; const n = this.p.length, body = i >= 0, j = body ? i : n, u = clamp((this.acc || 0) / STEP, 0, 1), a = this.was[j], b = body ? this.p[i] : this.ball, o = (this.now ||= Array.from({ length: n + 1 }, () => ({})))[j], far = Math.hypot(b.x - a.x, b.z - a.z) > (body ? 0.3 : 1) ? 1 : u;
+    o.t = this.t - STEP * (1 - u); for (const k of body ? ['x', 'z', 'vx', 'vz'] : ['x', 'y', 'z']) o[k] = lerp(a[k], b[k], far); return o;
   }
   step(dt) {
     this.t += dt; this.phaseT += dt;
     if (this.phase === 'serve') this.stepServe(dt); else if (this.phase === 'feed') this.stepFeed();
     if (this.phase === 'rally' || this.phase === 'dead') { this.stepBall(dt); }
-    for (const i of [0, 1]) this.stepPlayer(i, dt);
+    for (let i = 0; i < this.p.length; i++) this.stepPlayer(i, dt);
     if (this.phase === 'dead' && this.phaseT > this.deadFor && !this.over) this.setupPoint();
   }
   stepServe(dt) {
@@ -290,7 +308,7 @@ export class Match {
   }
   hitServe(i, S) {
     const p = this.p[i], sk = p.s, L = p.level, second = this.fault === 1, dir = -p.side;
-    const boxSign = -this.sx, C = this.p[1 - i], k = this.deuceCourt ? 0 : 1; let at;
+    const boxSign = -this.sx, C = this.p[this.returner], k = this.deuceCourt ? 0 : 1; let at;
     if (p.human) at = this.serveAim(p, S.type);
     else { // the computer looks at where the returner stands: more to the middle when they wait wide, more out wide when they cover the middle
       const gap = clamp((C.x * boxSign - 3.5) * L.aim * 0.2, -0.25, 0.25), u = rnd(), wide = 0.45 - gap, tee = 0.38 + gap;
@@ -313,10 +331,10 @@ export class Match {
   afterHit(i, type, speed, q) {
     this.hitT = this.t; if (this.isServe) this.heavy = 0;
     this.last = i; this.hits++; this.bounces = 0; this.live = true; this.netTouch = false; this.stats.shots++;
-    this.path = this.predict(); this.p[1 - i].split = 0.34; { const first = this.isServe && this.hits === 1, st = first ? this.stats.serve : this.stats.top; st[i] = Math.max(st[i], speed); this.easy = !first && this.hits > 2 && q > 0.5; }
-    const o = this.p[1 - i]; o.plan = null; o.stroke = null; if (!o.swing?.done) o.swing = null; o.think = o.level ? o.level.react * (1.3 - o.s.reflex / 100) + 0.05 : this.duel ? (this.isServe && this.hits === 1 ? this.duel.read : this.duel.react) : HUMAN.react; if (o.level && this.isServe && this.hits === 1) o.think = Math.max(o.think, HUMAN.react); o.home = null; o.lost = false; // reading a serve takes the computer as long as it takes you
-    if (o.human && o.buffer && (o.held || this.t - o.buffer.t < (o.buffer.type === 'lob' ? 1 : 0.35))) { o.stroke = o.buffer.type; o.charge = 0; o.held = true; }
-    o.buffer = null; this.emit('hit', { i, shot: type, speed, q, serve: this.isServe && this.hits === 1 });
+    this.path = this.predict(); for (const n of this.foes(i)) this.p[n].split = 0.34; { const first = this.isServe && this.hits === 1, st = first ? this.stats.serve : this.stats.top; st[team(i)] = Math.max(st[team(i)], speed); this.easy = !first && this.hits > 2 && q > 0.5; }
+    for (const n of this.foes(i)) { const o = this.p[n]; o.plan = null; o.stroke = null; if (!o.swing?.done) o.swing = null; o.think = o.level ? o.level.react * (1.3 - o.s.reflex / 100) + 0.05 : this.duel ? (this.isServe && this.hits === 1 ? this.duel.read : this.duel.react) : HUMAN.react; if (o.level && this.isServe && this.hits === 1) o.think = Math.max(o.think, HUMAN.react); o.home = null; o.lost = false; } this.assign(); // reading a serve takes the computer as long as it takes you
+    for (const n of this.foes(i)) { const o = this.p[n]; if (o.human && o.buffer && (o.held || this.t - o.buffer.t < (o.buffer.type === 'lob' ? 1 : 0.35)) && this.mayPlay(n, o.buffer.type)) { o.stroke = o.buffer.type; o.charge = 0; o.held = true; }
+    o.buffer = null; } this.emit('hit', { i, shot: type, speed, q, serve: this.isServe && this.hits === 1 });
   }
   predict() {
     const b = { ...this.ball }, out = []; let n = 0, t = this.t;
@@ -348,7 +366,7 @@ export class Match {
       if (this.phase === 'rally') this.onBounce();
     }
     if (Math.abs(b.z) > 19 || Math.abs(b.x) > 11) {
-      if (this.phase === 'rally') { if (this.bounces >= 1) this.point(this.last, this.isServe && this.hits === 1 ? 'ace' : 'winner'); else this.missed('out'); }
+      if (this.phase === 'rally') { if (this.bounces >= 1) this.point(team(this.last), this.isServe && this.hits === 1 ? 'ace' : 'winner'); else this.missed('out'); }
       const lim = 19.2; if (Math.abs(b.z) > lim) { b.z = Math.sign(b.z) * lim; b.vz *= -0.15; b.vx *= 0.4; } if (Math.abs(b.x) > 11) { b.x = Math.sign(b.x) * 11; b.vx *= -0.2; }
     }
   }
@@ -356,34 +374,34 @@ export class Match {
     const b = this.ball, L = this.last, side = this.p[L].side; this.bounces++;
     if (this.bounces === 1) {
       const e = R + 0.02, over = b.z * side < 0;
-      let ok = over && Math.abs(b.x) <= COURT.single + e && Math.abs(b.z) <= COURT.half + e;
+      let ok = over && Math.abs(b.x) <= this.wide + e && Math.abs(b.z) <= COURT.half + e;
       if (this.isServe && this.hits === 1) ok = over && Math.abs(b.z) <= COURT.service + e && b.x * -this.sx >= -e && Math.abs(b.x) <= COURT.single + e;
       this.emit('land', { ok, x: b.x, z: b.z }); if (!ok) this.missed(over ? 'out' : 'net');
-    } else this.point(L, this.isServe && this.hits === 1 ? 'ace' : 'winner');
+    } else this.point(team(L), this.isServe && this.hits === 1 ? 'ace' : 'winner');
   }
   missed(why) {
     if (this.isServe && this.hits === 1) {
       if (this.fault === 0) { this.fault = 1; this.phase = 'dead'; this.phaseT = 0; this.deadFor = 1.3; this.emit('fault', { why }); return; }
-      this.stats.df[this.last]++; this.point(1 - this.last, 'double'); return;
+      this.stats.df[team(this.last)]++; this.point(1 - team(this.last), 'double'); return;
     }
-    this.point(1 - this.last, why);
+    this.point(1 - team(this.last), why);
   }
   point(w, why) {
     if (this.practice) {
       const n = Math.max(0, this.hits - (why === 'out' || why === 'net' ? 2 : 1)), record = n > this.best; this.best = Math.max(this.best, n); this.phase = 'dead'; this.phaseT = 0; this.deadFor = 1.7;
       for (const p of this.p) { p.stroke = null; p.plan = null; p.home = null; } this.emit('rally', { n, why, record }); return;
     }
-    const st = this.stats, s = this.score; st.points++; st.rally += this.hits; st.won[w]++; st.serves[this.server]++; if (!this.fault) st.in[this.server]++;
+    const st = this.stats, s = this.score; st.points++; st.rally += this.hits; st.won[w]++; st.serves[team(this.server)]++; if (!this.fault) st.in[team(this.server)]++;
     if (why === 'ace') st.aces[w]++; else if (why === 'winner') st.winners[w]++; else if (why !== 'double') { st.errors[1 - w]++; if (this.easy) st.unforced[1 - w]++; }
     this.phase = 'dead'; this.phaseT = 0; this.deadFor = 2.6; this.fault = 0; this.isServe = false;
     for (const p of this.p) { p.stroke = null; p.plan = null; p.home = null; }
     const server = this.server; s.pts[w]++; const need = s.tb ? 7 : 4, o = 1 - w; let game = false, set = false;
     if (s.pts[w] >= need && s.pts[w] - s.pts[o] >= 2) {
-      game = true; s.games[w]++; const wasTb = s.tb, tbPts = s.pts; s.pts = [0, 0]; s.tb = false; s.server = 1 - s.server;
+      game = true; s.games[w]++; const wasTb = s.tb, tbPts = s.pts; s.pts = [0, 0]; s.tb = false; if (s.turn) s.turn[s.server] ^= 1; s.server = 1 - s.server;
       if (this.tbMode === 'tiebreak' && wasTb) { set = true; s.sets[w]++; s.done.push(tbPts); s.games = [0, 0]; this.deadFor = 4; this.over = true; } else if (wasTb || (s.games[w] >= this.games && s.games[w] - s.games[o] >= 2)) { set = true; s.sets[w]++; s.done.push(s.games); s.games = [0, 0]; this.deadFor = 4; if (s.sets[w] >= this.sets) { this.over = true; } }
       else if (s.games[0] === this.games && s.games[1] === this.games) s.tb = true;
     } else if (!s.tb && s.pts[0] >= 4 && s.pts[0] === s.pts[1]) s.pts = [3, 3];
-    this.p[w].act = 'cheer'; this.p[w].cheer = game || why === 'winner' || why === 'ace';
+    for (const [n, p] of this.p.entries()) if (team(n) === w) { p.act = 'cheer'; p.cheer = game || why === 'winner' || why === 'ace'; }
     if (game && !this.over) {
       const totalGames = this.score.games[0] + this.score.games[1] + this.score.done.reduce((a, g) => a + g[0] + g[1], 0);
       if (totalGames % 2 === 1) {
@@ -396,11 +414,12 @@ export class Match {
     this.emit('point', { w, why, game, set, match: this.over, server, rally: this.hits });
   }
   // ---- footwork and strokes
-  planFor(p, type) {
+  // lag = seconds before the player can start to run
+  planFor(p, type, lag = 0) {
     const path = this.path; if (!path) return null; let best = null; const L = p.level; let tb = null;
     const wings = ['fh', 'bh'];
     // A person coming forward wants the ball out of the air: they may volley from anywhere inside the baseline, and are not sent back to wait for the bounce.
-    const up = p.human && Math.abs(p.z) < 11.9 && (p.net || p.moveZ * p.side < -0.25 || p.vz * p.side < -1.5);
+    const up = p.human ? Math.abs(p.z) < 11.9 && (p.net || p.moveZ * p.side < -0.25 || p.vz * p.side < -1.5) : this.wide > COURT.single && p.net && Math.abs(p.z) < 9;
     for (let k = 0; k < path.length; k += 3) {
       const q = path[k], left = q.t - this.t; if (left < 0.05 || q.z * p.side < 0.45) continue;
       if (q.n === 0 && (this.isServe && this.hits === 1)) continue;
@@ -412,7 +431,7 @@ export class Match {
         if (kind === 'smash' && w === 'bh') continue;
         const c = p.clipFor(type, w, kind), tx = q.x - c.ox, tz = q.z - c.oz;
         if (tz * p.side < 0.7) continue;
-        const roll = up ? Math.min(0.28, left * 0.5) : 0, d = Math.hypot(tx - p.x - p.vx * roll, tz - p.z - p.vz * roll), need = d > p.max * p.max / ACCEL ? d / p.max + p.max / ACCEL : 2 * Math.sqrt(d / ACCEL), away = -((tx - p.x) * p.vx + (tz - p.z) * p.vz) / Math.max(d, 0.3), late = Math.max(0, need + (away > 1 ? 2 * away / TURN.back * Math.min(1, d) : 0) - left);
+        const roll = up ? Math.min(0.28, left * 0.5) : 0, d = Math.hypot(tx - p.x - p.vx * roll, tz - p.z - p.vz * roll), need = d > p.max * p.max / ACCEL ? d / p.max + p.max / ACCEL : 2 * Math.sqrt(d / ACCEL), away = -((tx - p.x) * p.vx + (tz - p.z) * p.vz) / Math.max(d, 0.3), late = Math.max(0, need + (away > 1 ? 2 * away / TURN.back * Math.min(1, d) : 0) - left + lag);
         let cost = late * 7 + (kind === 'half' ? 1.75 - 0.35 * touch(p.s, w === 'fh') : Math.abs(q.y - c.oy) * 1.3) + d * 0.06 + left * 0.28 + (w === 'bh' ? 0.12 : 0) + (kind === 'smash' ? -0.35 : 0) + (left < 0.22 ? 0.5 : 0);
         if (p.plan && p.plan.w === w) cost -= 0.12;
         if (up) cost += q.n === 0 ? -0.6 : 0.35 * Math.max(0, tz * p.side - Math.abs(p.z));
@@ -422,7 +441,7 @@ export class Match {
     return best;
   }
   stepPlayer(i, dt) {
-    const p = this.p[i], mine = this.phase === 'rally' && this.last !== i && this.path, free = () => !p.swing || p.swing.done; let gx = null, gz = null, urgent = false;
+    const p = this.p[i], mine = this.phase === 'rally' && this.owes(i) && this.path, free = () => !p.swing || p.swing.done; let gx = null, gz = null, urgent = false;
     if (p.swing && this.t > p.swing.until && p.swing.done) p.swing = null;
     if (mine) {
       const land = this.path.land, leave = !p.human && land && this.path.length && free() && this.calledOut(land, p);
@@ -442,12 +461,12 @@ export class Match {
       const joy = p.human && Math.hypot(p.moveX, p.moveZ) > 0.25;
       if (joy) { gx = p.x + p.moveX * 3; gz = p.z + p.moveZ * 3; p.net = Math.abs(p.z) < 9.5; p.home = null; } // let go inside the court and the player keeps closing in, not back to the baseline
       else if (!p.human || this.assist) {
-        if (!p.home) { const L = this.path && this.path.land; p.home = { x: L ? L.x * -0.12 : 0, z: p.side * (p.net ? 3.4 : this.court.surface === 'clay' ? 13.6 : 13.1) }; }
+        p.home = this.homeFor(p, i);
         gx = p.home.x; gz = p.home.z;
       }
-    } else if (this.phase === 'serve' && this.server !== i && p.human && Math.hypot(p.moveX, p.moveZ) > 0.25) { // choosing where to return from
-      const k = -this.sx; gx = k * clamp((p.x + p.moveX * 1.5) * k, RETURN.x0, RETURN.x1); gz = p.side * clamp((p.z + p.moveZ * 1.5) * p.side, RETURN.z0, RETURN.z1);
-    } else if (this.phase === 'dead' && !this.over && this.phaseT > 1.2) { gx = p.x * 0.6; gz = p.side * 12.8; }
+    } else if (this.phase === 'serve' && this.server !== i && p.human && Math.hypot(p.moveX, p.moveZ) > 0.25) {
+      const q = this.serveMove(p, i); gx = q.x; gz = q.z;
+    } else if (this.phase === 'dead' && !this.over && this.phaseT > 1.2) { const q = this.restSpot(p, i); gx = q.x; gz = q.z; }
     // Steer with limited acceleration, slowing down in time to stop on the spot.
     let tvx = 0, tvz = 0;
     if (gx !== null && !(p.swing && p.swing.done && this.t < p.swing.hitT + 0.28)) {
@@ -458,7 +477,7 @@ export class Match {
     }
     if (this.phase === 'serve' && this.server === i) tvx = tvz = 0;
     const ax = tvx - p.vx, az = tvz - p.vz, a = Math.hypot(ax, az), sp0 = Math.hypot(p.vx, p.vz), u = Math.min(1, sp0 / p.max), c = sp0 > 0.4 && a > 1e-6 ? (ax * p.vx + az * p.vz) / (a * sp0) : 1, braking = c < 0;
-    const back = this.duel && this.isServe && this.hits === 1 && this.last !== i && this.phase === 'rally', E = back ? this.duel.guess : this.duel ? this.duel.turn : 1, gr = back ? this.duel.save : this.duel ? this.duel.grip : 1, go = gr * this.foot.go * (TURN.boost - TURN.fade * E * u), cut = lerp(go, gr * this.foot.stop, 0.5) * (1 - TURN.side * E * u * u), stop = gr * this.foot.stop * (1 - TURN.stop * E * u * u);
+    const back = this.duel && this.isServe && this.hits === 1 && this.owes(i) && this.phase === 'rally', E = back ? this.duel.guess : this.duel ? this.duel.turn : 1, gr = back ? this.duel.save : this.duel ? this.duel.grip : 1, go = gr * this.foot.go * (TURN.boost - TURN.fade * E * u), cut = lerp(go, gr * this.foot.stop, 0.5) * (1 - TURN.side * E * u * u), stop = gr * this.foot.stop * (1 - TURN.stop * E * u * u);
     // The planted step: the faster the run was, the longer the foot stays down before the push the other way.
     p.fast = Math.max(sp0, (p.fast || 0) - dt * 9); if (sp0 < 0.8 && p.fast > TURN.from && a > 1.5) { p.plant = E * TURN.plant * clamp((p.peak - TURN.from) / (p.max - TURN.from), 0, 1); p.fast = 0; } if (sp0 > TURN.from) p.peak = Math.max(sp0, p.peak || 0); else if (sp0 < 0.3 && !(p.plant > 0)) p.peak = 0; p.plant = Math.max(0, (p.plant || 0) - dt);
     const lim = (p.plant > 0 ? go * 0.25 : c < 0 ? lerp(cut, stop, -c) : lerp(cut, go, c)) * (p.human && urgent && p.stroke && (p.plan?.kind === 'volley' || p.plan?.kind === 'half') ? 1.6 : 1) * dt, k = a > lim ? lim / a : 1; // a volley is met with a lunge
@@ -481,13 +500,13 @@ export class Match {
   }
   calledOut(l, p) {
     if (this.isServe && this.hits === 1) return false;
-    const over = Math.max(Math.abs(l.x) - COURT.single, Math.abs(l.z) - COURT.half); return over > 0.18 + (1 - p.level.aim) * 0.5;
+    const over = Math.max(Math.abs(l.x) - this.wide, Math.abs(l.z) - COURT.half); return over > 0.18 + (1 - p.level.aim) * 0.5;
   }
   // How bad a moment it is for a flat ball, 0 (set, waist high, inside the court) to about 2: late or running, ball too low or too high, too far back.
   trouble(p, P, run) { const late = Math.max(1 - clamp((p.set || 0) / FLAT.ready, 0, 1), clamp(run * 1.6, 0, 1)); return Math.max(0, late - 0.25) * 1.33 + Math.max(0, FLAT.low - P.by) * 1.2 + Math.max(0, P.by - 1.35) * 1.2 + clamp((Math.abs(P.bz) - 11.6) / 3, 0, 0.7) * FLAT.back; }
   shotFor(p, i, ch) {
     let type = p.stroke, S = OWN[p.info.id]?.[type] || STROKES[type] || STROKES.normal; if (S.hard) S = { ...S, v: S.v + S.hard * ch, depth: S.depth + S.deep * ch };
-    if (p.human && type === 'slice' && p.aimZ * p.side > 0.5) S = STROKES[type = Math.abs(this.p[1 - i].z) < 7 ? 'lob' : 'drop'];
+    if (p.human && type === 'slice' && p.aimZ * p.side > 0.5) S = STROKES[type = this.oppUp(i) ? 'lob' : 'drop'];
     // Topspin is always topspin: a hold adds spin, height and depth, and hardly any speed. Flat is always flat: a hold adds speed, and with it risk.
     if (p.human && type === 'topspin') S = { ...S, v: S.v + HOLD.top + HOLD.topV * ch, top: S.top - 300 + 900 * ch, margin: S.margin - HOLD.low + 0.2 * ch, depth: S.depth - 0.5 + 0.9 * ch };
     if (p.human && type === 'power') S = { ...S, v: S.v - 6 + 6 * ch };
@@ -496,7 +515,7 @@ export class Match {
   // The stick covers the whole court: up for the baseline, down for short, and down and across for a sharp angle inside the service line.
   humanAim(p, type, depth) {
     const m = Math.max(Math.abs(p.aimX), Math.abs(p.aimZ)), k = m > 0.05 ? Math.min(1.42, Math.hypot(p.aimX, p.aimZ) / m) : 1, ax = clamp(p.aimX * k, -1, 1), az = clamp(p.aimZ * k, -1, 1) * p.side;
-    const a = Math.abs(ax) < 0.2 ? 0 : ax, x = Math.sign(a) * Math.abs(a) ** 1.3 * 3.65 + (a ? 0 : clamp(p.x * -0.15, -0.8, 0.8));
+    const a = Math.abs(ax) < 0.2 ? 0 : ax, x = Math.sign(a) * Math.abs(a) ** 1.3 * (3.65 + (this.wide - COURT.single)) + (a ? 0 : this.wide > COURT.single ? clamp(p.x * -0.4, -1.8, 1.8) : clamp(p.x * -0.15, -0.8, 0.8));
     return { x, depth: type === 'drop' || type === 'lob' ? depth : az < 0 ? lerp(depth, Math.max(depth, type === 'power' ? FLAT.deep : type === 'topspin' ? 10.7 : 11), -az) : lerp(depth, 5, az) };
   }
   // Where the returner waits. The human player's own spot is remembered for each side of the court; the computer steps in on a second serve and leans to where the serves have been going.
@@ -517,13 +536,13 @@ export class Match {
   aimPoint(idx = 0) {
     const p = this.p[idx]; if (!p.human) return null;
     if (this.phase === 'serve' && this.server === idx) { const a = this.serveAim(p, this.serving?.type); return { x: -this.sx * a.across, z: -p.side * a.depth }; }
-    if (this.phase !== 'rally' || this.last === idx || !p.stroke) return null;
+    if (this.phase !== 'rally' || !this.owes(idx) || !p.stroke) return null;
     const { type, S } = this.shotFor(p, idx, p.charge), t = this.humanAim(p, type, p.plan && p.plan.kind ? (type === 'drop' ? 2.4 : p.plan.kind === 'half' ? (type === 'slice' ? 7.4 : 9.3) : 8) : S.depth); return { x: t.x, z: -p.side * t.depth };
   }
   tryHit(i, P) {
-    const p = this.p[i], b = this.ball; if (!P || this.last === i || this.phase !== 'rally') return;
+    const p = this.p[i], b = this.ball; if (!P || !this.owes(i) || this.phase !== 'rally') return;
     const e = Math.hypot(P.x - p.x, P.z - p.z), near = Math.hypot(b.x - P.bx, b.y - P.by, b.z - P.bz);
-    if (e > (p.human && (P.kind === 'volley' || P.kind === 'half') ? 1.25 : 0.95) || near > 0.6) { p.stroke = null; p.plan = null; p.lost = true; this.emit('whiff', { i }); return; }
+    if (e > (p.human && (P.kind === 'volley' || P.kind === 'half') ? 1.25 : 0.95) || near > 0.6) { p.stroke = null; p.plan = null; p.lost = true; this.emit('whiff', { i }); this.whiffed(i); return; }
     const ch = p.human ? p.charge : 0.75, L = p.level;
     const { type, S } = this.shotFor(p, i, ch);
     const sk = p.s, fh = P.w === 'fh'; const volley = P.kind;
@@ -551,7 +570,7 @@ export class Match {
     const flat = type === 'power' && !volley, inside = clamp((FLAT.line - Math.abs(P.bz)) / 2, 0, 1), trouble = flat || (p.human && type === 'topspin' && !volley) ? this.trouble(p, P, run) + RUSH.flat * Math.max(0, rush - 0.25) : 0; if (flat) err = (0.3 + 0.35 * (1.15 - prec) + 0.35 * (1.05 - cons)) * (L ? 0.55 + 0.45 * L.err : 1) * (FLAT.base + (FLAT.hold * ch)) * (1 + FLAT.trouble * trouble + FLAT.far * (1 - inside) + FLAT.q * (1 - q));
     const early = !volley && S.top > 0 && ch >= 0.5 && type !== 'lob' ? clamp(((p.set || 0) - 0.3) / 0.35, 0, 1) * (p.human ? ch : type === 'power' ? (0.6 + 0.4 * (L.smart || 0)) : 0) : 0; v *= 1 + (flat ? FLAT.set * inside : SET) * early;
     if (p.human && !flat && trouble) err *= 1 + HOLD.late * trouble * (0.4 + 0.6 * ch); if (p.human && type === 'topspin' && !volley) err *= 1 + HOLD.risk * ch;
-    const edge = p.human && (flat || type === 'topspin') && !volley ? clamp((Math.abs(tx) - EDGE.from) / (EDGE.full - EDGE.from), 0, 1) * (0.55 + 0.45 * clamp((depth - 8) / 2.2, 0, 1)) : 0; if (edge) err *= 1 + (flat ? EDGE.flat : EDGE.risk) * (this.duel ? this.duel.edge : 1) * edge * (1 + EDGE.late * Math.min(1, trouble));
+    const edge = p.human && (flat || type === 'topspin') && !volley ? clamp((Math.abs(tx) - (this.wide - COURT.single) - EDGE.from) / (EDGE.full - EDGE.from), 0, 1) * (0.55 + 0.45 * clamp((depth - 8) / 2.2, 0, 1)) : 0; if (edge) err *= 1 + (flat ? EDGE.flat : EDGE.risk) * (this.duel ? this.duel.edge : 1) * edge * (1 + EDGE.late * Math.min(1, trouble));
     if (p.human && !volley && !flat && type !== 'topspin' && ch > 0.5) err *= 1 + 0.9 * (ch - 0.5) * 2 * (1 - clamp((p.set || 0) / 0.3, 0, 1)); // Hitting flat out on the run is a gamble.
     if (p.human && flat) v *= 1 - FLAT.slow * (1 - inside); // from behind the baseline a flat ball has further to go and is hit with a little less pace, not with more mistakes
     if (volley !== 'smash') v = Math.min(v, capShot(sk, fh) * (1 + (flat ? FLAT.set * inside : SET) * early));
@@ -560,15 +579,16 @@ export class Match {
     if (!p.human && !volley) err *= 1 + HOLD.heavy * (this.heavy || 0) * (1 - CALM.heavy * (L.smart || 0)); this.heavy = p.human && type === 'topspin' && !volley ? ch : 0; // a heavy ball is harder to control for the computer
     if (!volley && type !== 'drop') depth -= WEAK.short * (1 - CALM.short * (L?.smart || 0)) * (type === 'lob' ? 0.3 : 1) * clamp(WEAK.from - q, 0, 0.4); // a stretched or rushed reply drops short, and the other player can step in
     if (this.practice && !p.human) err *= 0.45; if (this.duel) err *= this.duel.err;
-    tx += gauss() * err * (flat ? FLAT.side : p.human ? 0.34 : 0.62) * (p.human && !this.duel && !volley ? 1 - SOLO.steady * clamp(run * 1.6, 0, 1) : 1); if (p.human && !flat && q > 0.4 && edge < EDGE.free) tx = clamp(tx, -3.9, 3.9); depth += gauss() * err * (p.human && depth < 7 ? 0.5 : 0.95); if (p.human && !flat && q > 0.4 && depth > 11.3) depth = 11.3 + (depth - 11.3) * (type === 'topspin' ? 0.55 + 0.45 * ch : 0.55); const tz = -p.side * Math.max(1.4, depth);
+    if (this.wide > COURT.single && volley && !half) err = this.exchange(p, volley, err);
+    tx += gauss() * err * (flat ? FLAT.side : p.human ? 0.34 : 0.62) * (p.human && !this.duel && !volley ? 1 - SOLO.steady * clamp(run * 1.6, 0, 1) : 1); if (p.human && !flat && q > 0.4 && edge < EDGE.free) { const m = 3.9 + (this.wide - COURT.single); tx = clamp(tx, -m, m); } depth += gauss() * err * (p.human && depth < 7 ? 0.5 : 0.95); if (p.human && !flat && q > 0.4 && depth > 11.3) depth = 11.3 + (depth - 11.3) * (type === 'topspin' ? 0.55 + 0.45 * ch : 0.55); const tz = -p.side * Math.max(1.4, depth);
     const s = solveShot(b, tx, tz, v, top, side, margin, S.arc && !(volley && !half && type === 'drop') ? S.arc : 0); s.el += gauss() * (half ? 0.011 : flat ? FLAT.up : 0.0045) * err;
     launch(b, s); this.isServe = false; p.stroke = null; p.plan = null; p.held = false;
-    p.net = !!((volley && !half) || (Math.abs(p.z) < (p.human ? 8.5 : 7.5)) || (!p.human && type !== 'drop' && Math.abs(p.z) < 9.5 && rnd() < sk.net / 90)); p.home = null;
+    p.net = !!((volley && !half) || (Math.abs(p.z) < (p.human ? 8.5 : 7.5)) || (!p.human && type !== 'drop' && Math.abs(p.z) < 9.5 && rnd() < sk.net / 90)); p.home = null; this.afterShot(p, i, P, type);
     this.emit('contact', { i, x: b.x, y: b.y, z: b.z }); this.afterHit(i, volley === 'smash' ? 'smash' : half ? 'half' : volley ? 'volley' : 'stroke', s.sp, q);
   }
   pickStroke(p, i) {
     if (this.practice) return 'topspin';
-    const P = p.plan, o = this.p[1 - i], sk = p.s, r = rnd(), opNet = Math.abs(o.z) < 6, stretched = P.late > 0.02 || P.d > p.max * (P.t - this.t) * 0.85;
+    const P = p.plan, o = this.rival(i), sk = p.s, r = rnd(), opNet = Math.abs(o.z) < 6, stretched = P.late > 0.02 || P.d > p.max * (P.t - this.t) * 0.85;
     if (P.kind === 'half') return r < 0.3 ? 'slice' : 'normal'; if (P.kind) return P.kind === 'volley' && r < sk.drop / 500 ? 'drop' : 'normal';
     const slack = P.d / Math.max(0.05, p.max * (P.t - this.t)), set = slack < 0.6 && P.late < 0.02, good = P.by > 0.55 && P.by < 1.6, short = Math.abs(P.bz) < 11, A = CPU;
     if (opNet) return r < 0.25 + sk.lob / 300 ? 'lob' : r < 0.75 || !set ? 'topspin' : 'power';

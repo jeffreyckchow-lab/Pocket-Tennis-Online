@@ -261,3 +261,16 @@ Jeffrey: "also add player below: A.Zverev, Kygrios". Taken from the Sam mod like
 - Heights 198 and 193 cm. Top serves 220 and 231 km/h, from the mod's numbers. A scripted returner on Pro got back 98 to 99% of their serves that landed in, the same as Wawrinka's; 93% against Kyrgios on Legend.
 - How often they slide (`SLIDE.who`) and hit an open forehand (`OPEN`) are estimates, not from the mod.
 - Build scripts: project files, `pocket-tennis-online/new-players/`.
+
+## Doubles (31 December 2026)
+
+Jeffrey: "add doubles mode. if not online, i control one player, and there are 3 CPU. if online, the 2 real player can choose to be on same team (against 2 CPU), or each partner with 1 CPU", and "check the game menu to see if it accomodates different modes in a good design".
+
+- `doubles.js` holds `Doubles`, a kind of `Match`. `sim.js` still runs the ball, strokes and score; the short methods after `cast()` are the ones doubles replaces. Singles must stay the same to the last digit: play the same seeds with the old and new `sim.js` and compare (`same.mjs`).
+- Player numbers: 0 and 2 are the near team, 1 and 3 the far team, `team(i)` is `i & 1`. Scores and stats are per team; `M.last`, `M.server`, `M.taker` and `e.i` are player numbers. The ball in `M.seen()` is -1.
+- Rules: the wider court counts except on the serve, the four serve a game each in turn (also in a tiebreak), and the first player of a team always returns from the right.
+- `taker` is whose ball it is: the player with the cheapest plan, with a small preference for a person over a computer partner. Pressing a stroke takes a ball that is nearly as good for you (`DBL.claim`). A partner covers a miss, or a ball you leave.
+- Volleys traded at the net get harder each time (`exchange`). Without it Legend exchanged volleys for over a thousand shots.
+- Online: the host is 0; the guest is 2 on the same team, 1 as an opponent (`online`, `M.you`, `M.them`). Either person can pick the match type in the room. Each picks one computer player; the host picks the court and level. Your own menu choices come back after the match (`before`).
+- Measured with the computer on all four, Pro: about 5 shots a point, 79% of service games held.
+- Menu: singles or doubles first, then who plays, then how (computer, practice, online). Check short screens too: a phone browser with its address bar leaves about 680 px upright and 340 px sideways.

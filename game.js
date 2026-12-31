@@ -1,14 +1,16 @@
 // Pocket Tennis Online: drawing, cameras, replays, touch controls and menus.
 // sim.js runs the match, figure.js moves the players, arena.js builds the venue, sound.js makes the noise.
 import * as THREE from 'three';
-import { Match, LEVELS, setSeed, COURT, fly } from './sim.js';
+import { Match, LEVELS, setSeed, COURT, fly, team } from './sim.js';
+import { Doubles } from './doubles.js';
 import { Figure, bodyMesh, bodyMaterial, kitUniforms, forget, UNIT } from './figure.js';
 import { MORE } from './courts.js';
 import { Arena, PhotoCourt, Dust, VENUES, TIMES, noise, HZ } from './arena.js';
 import * as snd from './sound.js';
 import { net } from './net.js';
-const me = () => net.active ? net.idx : 0;
-const flip = () => net.active && net.role === 'guest' ? -1 : 1;
+// Which player this device controls: 0, or online 1 (across the net) or 2 (partner of the host in doubles). The picture is turned round for whoever plays on the far side.
+const me = () => M?.you ?? 0;
+const flip = () => me() & 1 ? -1 : 1;
 
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -96,10 +98,17 @@ const spot = new THREE.Group(), drop = new THREE.Group(); for (const g of [spot,
   const b = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 1.32), mkM(reticleFillTex, 0.48));
   g.add(bg, a, b); g.rotation.x = -Math.PI / 2; g.position.y = 0.016; g.visible = false; scene.add(g);
 }
-const lands = (M_, t, serve) => (serve ? Math.abs(t.z) <= 6.45 && t.x * -M_.sx >= -0.05 && Math.abs(t.x) <= 4.17 : Math.abs(t.x) <= 4.17 && Math.abs(t.z) <= 11.94);
+const lands = (M_, t, serve) => (serve ? Math.abs(t.z) <= 6.45 && t.x * -M_.sx >= -0.05 && Math.abs(t.x) <= 4.17 : Math.abs(t.x) <= M_.wide + 0.055 && Math.abs(t.z) <= 11.94);
 function drawDrop() {
-  const i = me(), fl = flip(), t = M.phase === 'rally' && M.last === 1 - i && M.bounces === 0 && !M.pathNet && M.path?.land; drop.visible = !demo && !!t && t.z * fl > 0; if (!drop.visible) return;
+  const i = me(), fl = flip(), t = M.phase === 'rally' && team(M.last) !== team(i) && M.bounces === 0 && !M.pathNet && M.path?.land; drop.visible = !demo && !!t && t.z * fl > 0; if (!drop.visible) return;
   drop.position.x = t.x * fl; drop.position.z = t.z * fl; for (let k = 1; k < drop.children.length; k++) drop.children[k].material.color.set(lands(M, t, M.isServe && M.hits === 1) ? 0xd9f24a : 0xff5a3c);
+  const mine = M.owes(i); drop.children.forEach((m, k) => { m.material.opacity = [0.85, 0.98, 0.48][k] * (mine ? 1 : 0.3); }); // faint when the ball is for the partner
+}
+// Doubles: a ring under the player you control, bright when the ball is yours.
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })); ring.position.y = 0.014; ring.visible = false; scene.add(ring);
+function drawRing() {
+  ring.visible = !!M.dbl && !demo && M.phase !== 'dead'; if (!ring.visible) return; const i = me(), q = figs[i].root.position, mine = M.phase === 'rally' ? M.owes(i) : M.server === i || M.returner === i;
+  ring.position.x = q.x; ring.position.z = q.z; ring.scale.setScalar(mine ? 1.12 : 1); ring.material.color.set(mine ? 0xd9f24a : 0xffffff); ring.material.opacity = mine ? 0.95 : 0.5;
 }
 function drawSpot() {
   const M_ = M, i = me(), fl = flip(), L = M_.phase === 'rally' && M_.last === i && M_.bounces === 0 && M_.path?.land, A = L ? null : M_.aimPoint(i); spot.visible = !demo && !!(L || A) && !(L && M_.pathNet);
@@ -206,38 +215,44 @@ const v3 = new V3();
 
 // ---- match running
 let M = null, figs = [], cfg = store.get('pt2-cfg', {}), running = false, demo = null;
+const SLOT = ['me', 'op', 'pa', 'o2'], dbl = () => cfg.md === 'doubles', cast = pr => SLOT.slice(0, dbl() && !pr ? 4 : 2).map(k => cfg[k]); // the players: you, opponent, your partner, their partner
+let online = null; // two people: { humans, you }
+const teamName = t => M.p.filter((p, i) => team(i) === t).map(p => last(p.info.name)).join(' / ');
+const stam = t => { const P = M.p.filter((p, i) => team(i) === t), own = P.includes(M.p[me()]) ? M.p[me()].stam : P.reduce((a, p) => a + (p.stam ?? 1), 0) / P.length; return Math.max(0, Math.min(1, own ?? 1)); }; // the bar shows your own player, or the average of the other team
 const last = n => n.split(' ').slice(-1)[0], PAN = 8, SURF = { clay: 0, grass: 1, hard: 2 };
-function figures(menu = $('menu').hidden === false, kits = null) { figs.forEach(f => f.free(scene)); figs = [cfg.me, cfg.op].map((id, i) => makeFigure(D.players.find(p => p.id === id), cfg.ct, menu ? 1 : 0, kits ? kits[i] : undefined)); }
+function figures(menu = $('menu').hidden === false, kits = null) { figs.forEach(f => f.free(scene)); figs = cast(!menu && cfg.pr).map((id, i) => makeFigure(D.players.find(p => p.id === id), cfg.ct, menu ? 1 : 0, kits ? kits[i] : undefined)); }
 function newMatch(score, seedOverride, kits = null, stats = null) {
   setSeed(seedOverride ?? ((Math.random() * 1e9) | 0)); const c = D.courts.find(q => q.id === cfg.ct);
-  M = new Match({ court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98, '11': 0.98, '12': 0.99, '13': 0.97 }[c.id], players: [cfg.me, cfg.op].map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, tbMode: cfg.ln === 'tb' ? 'tiebreak' : 'standard', assist: cfg.as === 'auto', auto: demo, p2Human: net.active, score, stats, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
+  const four = dbl() && !cfg.pr; M = new (four ? Doubles : Match)({ humans: demo ? [] : online?.humans || [0], court: c, wind: VENUES[c.id].wind, rho: { '01': 0.985, '02': 1, '03': 0.965, '04': 0.97, '06': 0.96, '10': 0.98, '11': 0.98, '12': 0.99, '13': 0.97 }[c.id], players: cast(cfg.pr).map(id => D.players.find(p => p.id === id)), clips: D.clips, level: cfg.lv, games: cfg.ln === 'quick' ? 2 : cfg.ln === 'short' ? 4 : 6, sets: cfg.ln === 'long' ? 2 : 1, tbMode: cfg.ln === 'tb' ? 'tiebreak' : 'standard', assist: cfg.as === 'auto', auto: demo, p2Human: net.active && !four, score, stats, practice: !!cfg.pr, best: store.get('pt2-best', 0) });
+  M.you = net.active ? online?.you ?? net.idx : 0; M.them = online ? online.humans.find(i => i !== M.you) : 1 - M.you; if (tape.f[0]?.q.length !== M.p.length) tape.f.length = 0;
   M.handAt = i => { figs[i].handWorld(v3); const fl = flip(); return { x: v3.x * fl, y: v3.y, z: v3.z * fl }; };
   $('menu').hidden = true; figures(false, kits); figs.forEach((f, i) => { f.onStep = (x, z, sp) => stepped(i, x, z, sp); }); setCourt(c); arena.wipe(); stageFor(false); $('hud').hidden = false; running = true; tape.n = 0; hitAt.length = 0; lp = null; $('photo').decode?.().then(ready, () => {}); close = null; $('hawk').hidden = $('rep').hidden = true; board(); view.snap = true;
-  intro = score || demo || cfg.pr || net.active ? 0 : INTRO; $('card').hidden = !intro; if (intro) { $('card').querySelector('b').textContent = `${last(M.p[0].info.name)} v ${last(M.p[1].info.name)}`; $('card').querySelector('span').textContent = arena.photo ? c.name : `${c.name}, ${TIMES[tod(c)].name.toLowerCase()}`; } $('hud').classList.toggle('show', !intro);
+  intro = score || demo || cfg.pr || net.active ? 0 : INTRO; $('card').hidden = !intro; if (intro) { $('card').querySelector('b').textContent = `${teamName(0)} v ${teamName(1)}`; $('card').classList.toggle('four', four); $('card').querySelector('span').textContent = arena.photo ? c.name : `${c.name}, ${TIMES[tod(c)].name.toLowerCase()}`; } $('hud').classList.toggle('show', !intro);
 }
 function board() {
   boardArena(); if (M.practice) { const n = M.phase === 'dead' ? M.lastN || 0 : Math.max(0, M.hits - 1); [['RALLY', n], ['BEST', Math.max(M.best, n)]].forEach(([t, v], i) => { const r = $('board').rows[i], th = document.createElement('th'), c = document.createElement('td'); th.textContent = t; c.textContent = v; c.className = 'pt'; r.replaceChildren(th, c); }); return; }
   const s = M.score, pts = M.scoreText(), sv = M.server;
   [...$('board').rows].forEach((r, i) => {
-    r.replaceChildren(); const th = document.createElement('th'); th.textContent = last(M.p[i].info.name); if (sv === i && !M.over) th.className = 'srv';
-    const bar = document.createElement('i'), st = Math.max(0, Math.min(1, M.p[i].stam ?? 1));
+    r.replaceChildren(); const th = document.createElement('th'); if (team(sv) === i && !M.over) th.className = 'srv';
+    if (M.dbl) [i, i + 2].forEach((n, k) => { const b = el('b', n === sv && !M.over ? 'on' : '', last(M.p[n].info.name)); th.append(k ? ' / ' : '', b); }); else th.textContent = last(M.p[i].info.name); // in doubles the name of the one who serves is lit
+    const bar = document.createElement('i'), st = stam(i);
     bar.className = 'stam' + (st < 0.62 ? ' low' : st < 0.8 ? ' mid' : '');
     bar.style.setProperty('--s', Math.round(st * 100) + '%');
     th.append(bar); r.append(th);
     for (const g of s.done) { const c = r.insertCell(); c.textContent = g[i]; } if (!M.over) { r.insertCell().textContent = s.games[i]; const c = r.insertCell(); c.textContent = pts[i]; c.className = 'pt'; }
   });
 }
-function boardArena() { if (!arena) return; if (M.practice) return arena.result([['Rally', String(M.phase === 'dead' ? M.lastN || 0 : Math.max(0, M.hits - 1))], ['Best', String(M.best)]]); const p = M.scoreText(), s = M.score; arena.result([0, 1].map(i => [last(M.p[i].info.name), ...s.done.map(g => String(g[i])), ...(M.over ? [] : [String(s.games[i]), p[i] || '-'])])); }
+function boardArena() { if (!arena) return; if (M.practice) return arena.result([['Rally', String(M.phase === 'dead' ? M.lastN || 0 : Math.max(0, M.hits - 1))], ['Best', String(M.best)]]); const p = M.scoreText(), s = M.score; arena.result([0, 1].map(i => [teamName(i), ...s.done.map(g => String(g[i])), ...(M.over ? [] : [String(s.games[i]), p[i] || '-'])])); }
 let callT = 0, spT = 0; function call(t, d = 1.4) { $('call').textContent = t; $('call').classList.add('on'); callT = d; }
-function say() { if (M.score.tb || M.over) return; const o = M.server, p = M.scoreText(), a = p[o], b = p[1 - o]; if (a === '' || b === '' || (a === '0' && b === '0')) return; snd.play(`ann_score_${a}-${b}`, 0.9); }
+function say() { if (M.score.tb || M.over) return; const o = team(M.server), p = M.scoreText(), a = p[o], b = p[1 - o]; if (a === '' || b === '' || (a === '0' && b === '0')) return; snd.play(`ann_score_${a}-${b}`, 0.9); }
 const PACE = [0.8, 0.55, 0.42];
-function stepped(i, x, z, sp) { const k = SURF[M.court.surface], fl = flip(), near = i === me(); snd.step(k, Math.min(0.12, 0.02 + sp * 0.012) * (near ? 1 : 0.45), x * fl / PAN); if (k === 0 && sp > 2.5) { dust.puff(x * fl, 0.03, z * fl, 3, '#c98058', { up: 0.35, out: 0.35, size: 0.12, life: 0.5, a: 0.28 }); arena.mark(x * fl, z * fl, 0.26, 0.11, Math.random() * 3); } }
+function stepped(i, x, z, sp) { const k = SURF[M.court.surface], fl = flip(), near = M.p[i].side * fl > 0; snd.step(k, Math.min(0.12, 0.02 + sp * 0.012) * (near ? 1 : 0.45), x * fl / PAN); if (k === 0 && sp > 2.5) { dust.puff(x * fl, 0.03, z * fl, 3, '#c98058', { up: 0.35, out: 0.35, size: 0.12, life: 0.5, a: 0.28 }); arena.mark(x * fl, z * fl, 0.26, 0.11, Math.random() * 3); } }
 function events() {
-  const k = SURF[M.court.surface], fl = flip(), my = me();
+  const k = SURF[M.court.surface], fl = flip();
   for (const e of M.events) {
     if (e.type === 'hit') {
       const s = e.speed > 33 ? 'str' : e.speed > 22 ? 'med' : 'low', v = { '01': 'rg', '02': 'u1', '03': 'ao', '04': 'u1', '06': 'ao', '10': 'u1', '11': 'u1', '12': 'ao', '13': 'u1' }[M.court.id], n = 1 + (Math.random() * (s === 'low' ? 5 : 10) | 0);
-      const farH = e.i !== my; snd.play(`${v}_hit_${s}${n}`, farH ? 0.62 : 0.95, 0.97 + Math.random() * 0.06, M.ball.x * fl / PAN, farH ? 1 : 0); trailCut = true; if (e.serve) hitAt.length = 0; hitAt.push({ t: M.t, i: e.i }); if (M.practice) board(); snd.murmur(0.06); squash = 0.04;
+      const farH = M.p[e.i].side * fl < 0; snd.play(`${v}_hit_${s}${n}`, farH ? 0.62 : 0.95, 0.97 + Math.random() * 0.06, M.ball.x * fl / PAN, farH ? 1 : 0); trailCut = true; if (e.serve) hitAt.length = 0; hitAt.push({ t: M.t, i: e.i }); if (M.practice) board(); snd.murmur(0.06); squash = 0.04;
       if (e.speed > 28) {
         flashT = 0.07; flashS = 0.22 + Math.min(0.14, (e.speed - 28) * 0.012);
         impactFlash.position.set(M.ball.x * fl, Math.max(0.15, M.ball.y), M.ball.z * fl);
@@ -253,25 +268,25 @@ function events() {
       }
       if (e.v > 3) { if (k === 0) dust.puff(e.x * fl, 0.03, e.z * fl, 9, '#d58a5e', { up: 0.9, out: 0.45, vx: e.vx * fl * 0.05, vz: e.vz * fl * 0.05, size: 0.13, life: 0.6, a: 0.42 }); else if (k === 1) dust.puff(e.x * fl, 0.03, e.z * fl, 4, '#8fae5a', { up: 0.9, out: 0.4, vx: e.vx * fl * 0.04, vz: e.vz * fl * 0.04, size: 0.035, life: 0.4, a: 0.7 }); const g = gap(e.x, e.z, false); if (Math.abs(g) < 0.05) dust.puff(e.x * fl, 0.03, e.z * fl, 6, '#f4f4f0', { up: 0.7, out: 0.4, size: 0.09, life: 0.5, a: 0.4 }); }
     } else if (e.type === 'land') close = { ...e, g: gap(e.x, e.z, M.isServe && M.hits === 1) };
-    else if (e.type === 'stop') { snd.shoe(k, Math.min(0.5, 0.12 + Math.hypot(e.vx, e.vz) * 0.06) * (e.i !== my ? 0.5 : 1), e.x * fl / PAN); if (k === 0) dust.puff(e.x * fl, 0.05, e.z * fl, 14, '#c98058', { up: 0.6, out: 0.5, vx: e.vx * fl * 0.35, vz: e.vz * fl * 0.35, size: 0.22, life: 0.8, a: 0.34 }); }
+    else if (e.type === 'stop') { snd.shoe(k, Math.min(0.5, 0.12 + Math.hypot(e.vx, e.vz) * 0.06) * (M.p[e.i].side * fl < 0 ? 0.5 : 1), e.x * fl / PAN); if (k === 0) dust.puff(e.x * fl, 0.05, e.z * fl, 14, '#c98058', { up: 0.6, out: 0.5, vx: e.vx * fl * 0.35, vz: e.vz * fl * 0.35, size: 0.22, life: 0.8, a: 0.34 }); }
     else if (e.type === 'net') { arena.hitNet(e.x * fl, e.y, (e.dir || 1) * fl * Math.min(0.5, 0.06 + e.v * 0.013)); snd.play('net' + (1 + (Math.random() * 5 | 0) || ''), 0.8) || snd.play('net', 0.8); }
     else if (e.type === 'fault') { call(e.why === 'net' ? 'Fault, net' : 'Fault'); if (e.why === 'out') hawk(false); }
     else if (e.type === 'rally') {
       M.lastN = e.n; board(); store.set('pt2-best', M.best); call((e.why === 'out' ? 'Out. ' : e.why === 'net' ? 'Net. ' : '') + (e.record && e.n > 2 ? `New best, ${e.n} shots` : `${e.n} ${e.n === 1 ? 'shot' : 'shots'}`), 1.5); if (e.record && e.n > 9) { snd.claps(2.2, 0.35); arena.excite = 0.7; }
     } else if (e.type === 'point') {
       lp = { w: e.w, hits: hitAt.slice(), from: served };
-      const T = { ace: 'Ace', winner: 'Winner', out: 'Out', net: 'Net', double: 'Double fault' }[e.why], nm = last(M.p[e.w].info.name), big = e.why === 'winner' || e.why === 'ace' || e.game || e.rally > 9;
+      const T = { ace: 'Ace', winner: 'Winner', out: 'Out', net: 'Net', double: 'Double fault' }[e.why], nm = teamName(e.w), big = e.why === 'winner' || e.why === 'ace' || e.game || e.rally > 9;
       call(e.match ? `Game, set and match, ${nm}` : e.set ? `Set, ${nm}` : e.game ? `Game, ${nm}` : T, e.game ? 2.6 : 1.6); board(); arena.excite = e.match ? 2.6 : e.game ? 1.7 : big ? 1.3 : 0.5; (big ? snd.cheer : snd.claps)(e.match ? 3.8 : e.game ? 3.4 : big ? 2.8 : 1.6, e.game ? 0.6 : big ? 0.5 : 0.22); snd.murmur(0.13);
       if (e.why === 'out') hawk(false); else if ((e.why === 'winner' || e.why === 'ace') && close?.ok) hawk(true);
       // Highlights: winners, aces, longer rallies and every point that ends a game. The replay follows whoever won the point.
       const clean = e.why === 'winner' || e.why === 'ace'; if (!demo && !net.active && e.why !== 'double' && (cfg.rp === 'all' || cfg.rp === 'on' && (clean || e.game || e.match || e.rally > 5))) want = { w: e.w };
-      const m = M; setTimeout(() => M === m && say(), 1300 / pace()); store.set('pt2-save', M.over ? null : { cfg, score: M.score, stats: M.stats }); if (statBox?.isConnected && $('dlg').open) fillStats(statBox); if (M.over) { const done = () => { if (M === m) want || replay ? setTimeout(done, 300) : result(); }; setTimeout(done, 2900); }
+      const m = M; setTimeout(() => M === m && say(), 1300 / pace()); if (!online || !M.dbl) store.set('pt2-save', M.over ? null : { cfg, score: M.score, stats: M.stats }); if (statBox?.isConnected && $('dlg').open) fillStats(statBox); if (M.over) { const done = () => { if (M === m) want || replay ? setTimeout(done, 300) : result(); }; setTimeout(done, 2900); }
     }
   }
   M.events.length = 0;
 }
 // Distance past the nearest line that matters: below zero is in.
-function gap(x, z, serve) { const r = 0.033; return serve ? Math.max(Math.abs(z) - COURT.service, Math.abs(x) - COURT.single, x * M.sx) - r : Math.max(Math.abs(x) - COURT.single, Math.abs(z) - COURT.half) - r; }
+function gap(x, z, serve) { const r = 0.033; return serve ? Math.max(Math.abs(z) - COURT.service, Math.abs(x) - COURT.single, x * M.sx) - r : Math.max(Math.abs(x) - M.wide, Math.abs(z) - COURT.half) - r; }
 let close = null;
 function hawk(inn) { // Line review picture for very close balls
   if (!close || Math.abs(close.g) > 0.075 || (inn ? close.g > 0 : close.g <= 0)) return; const c = $('hawk').querySelector('canvas'), g = c.getContext('2d'), W = c.width, H = c.height, v = VENUES[court.id], px = 800, mm = Math.max(1, Math.round(Math.abs(close.g) * 1000));
@@ -324,13 +339,13 @@ function walk(end) { if (!arena?.photo || !end && !walking) return; walking = !!
 // The tape holds about 90 seconds, enough for a whole long point. "lp" is the last finished point: when it was served, every shot, and who won it.
 const tape = { f: [], n: 0, cap: 5400 }, hitAt = []; let replay = null, want = null, lp = null;
 const lastT = () => tape.n ? tape.f[(tape.n - 1) % tape.cap].t : -9;
-function record() { const t = M.seen(2)?.t ?? M.t; if (tape.n && t - lastT() < 0.011) return; const i = tape.n++ % tape.cap, r = tape.f[i] ||= { t: 0, b: new Float32Array(4), q: figs.map(() => new Float32Array(150)) }; r.t = t; r.b.set([ball.position.x, ball.position.y, ball.position.z, 1]); figs.forEach((f, k) => f.save(r.q[k], 0)); }
+function record() { const t = M.seen(-1)?.t ?? M.t; if (tape.n && t - lastT() < 0.011) return; const i = tape.n++ % tape.cap, r = tape.f[i] ||= { t: 0, b: new Float32Array(4), q: figs.map(() => new Float32Array(150)) }; r.t = t; r.b.set([ball.position.x, ball.position.y, ball.position.z, 1]); figs.forEach((f, k) => f.save(r.q[k], 0)); }
 function startReplay(full, paused) {
   want = null; if (!lp) return false; const { w, hits } = lp, now = lp.until ?? lastT();
-  let k = hits.length - 1; while (k > 0 && hits[k].i !== w) k--; if (k < 0) return false; const hit = hits[k].t, end = Math.min(now, Math.max(hit + 1.9, hits.at(-1).t + 1.2));
+  let k = hits.length - 1; while (k > 0 && team(hits[k].i) !== w) k--; if (k < 0) return false; const hit = hits[k].t, end = Math.min(now, Math.max(hit + 1.9, hits.at(-1).t + 1.2));
   let j = Math.max(0, k - 2); while (j < k && hit - hits[j].t > 3.6) j++; let from = hits[j].t - (j ? 0.7 : 1.1); if (full) { j = 0; from = Math.max(lp.from, hits[0].t - 1.7); }
   const F = []; for (let i = Math.max(0, tape.n - tape.cap); i < tape.n; i++) { const f = tape.f[i % tape.cap]; if (f.t >= from - 0.05 && f.t <= now) F.push(f); } if (!F.length) return false; from = Math.max(F[0].t, from); if (from >= end - 0.6) return false;
-  const kind = full ? replay?.kind || 'tv' : angle(); walk(0); replay = { F, t: from, end, hit, i: 0, kind, w, s: M.p[w].side * flip(), off: 0, shots: k - j + 1, full: !!full, paused: paused || replay?.paused }; aimReplay(); $('full').hidden = !!full;
+  const kind = full ? replay?.kind || 'tv' : angle(); walk(0); replay = { F, t: from, end, hit, i: 0, kind, w: hits[k].i, o: hits.slice(0, k).findLast(h => team(h.i) !== w)?.i ?? hits.slice(k + 1).find(h => team(h.i) !== w)?.i ?? 1 - w, s: M.p[w].side * flip(), off: 0, shots: k - j + 1, full: !!full, paused: paused || replay?.paused }; aimReplay(); $('full').hidden = !!full;
   hist.length = 0; view.snap = true; $('hud').classList.remove('show'); $('rep').hidden = false; $('call').classList.remove('on'); $('hawk').hidden = true; wipe(); return true;
 }
 function aimReplay() { const r = replay; r.off = 0; walk(r.kind === 'tv' ? 0 : r.kind === 'back' ? r.s : -r.s); view.snap = true; hist.length = 0; }
@@ -339,7 +354,7 @@ function wipe() { const w = $('wipe'); w.classList.remove('go'); void w.offsetWi
 function endReplay() { const back = replay?.paused; walk(0); replay = null; $('rep').hidden = true; $('hud').classList.add('show'); view.snap = true; hist.length = 0; wipe(); if (back) pause(); }
 function playReplay(dt) {
   const r = replay, o = r.t - r.hit, slow = Math.max(0, Math.min(1, (o + 0.5) / 0.25, (0.5 - o) / 0.3)); r.t += dt * ((o < 0 ? (r.full ? pace() : 0.85) : 0.6) * (1 - slow) + 0.22 * slow); if (r.t >= r.end) return endReplay(); while (r.i < r.F.length - 2 && r.F[r.i + 1].t <= r.t) r.i++; const a = r.F[r.i], b = r.F[Math.min(r.i + 1, r.F.length - 1)], u = b.t > a.t ? Math.max(0, Math.min(1, (r.t - a.t) / (b.t - a.t))) : 0;
-  figs.forEach((f, k) => f.load(a.q[k], b.q[k], u)); ball.position.set(...[0, 1, 2].map(n => a.b[n] + (b.b[n] - a.b[n]) * u)); const B = ball.position, P = figs[r.w].root.position, O = figs[1 - r.w].root.position, port = innerWidth < innerHeight * 1.15, s = r.s;
+  figs.forEach((f, k) => f.load(a.q[k], b.q[k], u)); ball.position.set(...[0, 1, 2].map(n => a.b[n] + (b.b[n] - a.b[n]) * u)); const B = ball.position, P = figs[r.w].root.position, O = figs[r.o].root.position, port = innerWidth < innerHeight * 1.15, s = r.s;
   ball.scale.setScalar(r.kind === 'tv' ? B.z < 0 ? 1.08 : 0.96 : Math.max(0.82, Math.min(1.25, cam.position.distanceTo(B) / 17))); trailStep(B);
   if (r.kind === 'tv') { // the match camera, leaning in on the winning shot
     if (arena.photo) return photoShot(1 + 0.22 * slow, P.x * 0.6 + B.x * 0.2, 1, P.z * 0.6, dt, 2.5); const f = broadcast(P.x, B.x); at.lerp(P, 0.12 * slow); return shot(eye, at, f * (1 - 0.16 * slow), dt, 2.5);
@@ -384,7 +399,7 @@ function frame(dt) {
           M._sync = M.t;
           net.send({
             t: 'sync', mt: M.t, ph: M.phase, pt: M.phaseT, sx: M.sx, flt: M.fault,
-            hi: M.hits, la: M.last, bn: M.bounces, is: M.isServe, ov: M.over, sc: M.score, ss: M.stats,
+            hi: M.hits, la: M.last, tk: M.taker, bn: M.bounces, is: M.isServe, ov: M.over, sc: M.score, ss: M.stats,
             b: [M.ball.x, M.ball.y, M.ball.z, M.ball.vx, M.ball.vy, M.ball.vz, M.ball.wx, M.ball.wy, M.ball.wz, M.ball.held],
             sv: M.serving ? { type: M.serving.type, t: M.serving.t, ch: M.serving.charge, h: M.serving.held } : null,
             p: M.p.map(q => ({
@@ -398,13 +413,13 @@ function frame(dt) {
       } if (M.phase !== wasPhase) { if (M.phase === 'serve' || M.phase === 'feed') { if (M.phase === 'feed') M.lastN = 0; board(); figs.forEach(f => { f.sw = undefined; }); hist.length = 0; want = null; if (lp) lp.until ??= lastT(); served = M.t; if (wasPhase === 'dead') { figs.forEach(f => f.reset()); view.snap = true; const g = $('gl'); g.classList.remove('cut'); void g.offsetWidth; g.classList.add('cut'); } snd.murmur(0.05); } wasPhase = M.phase; } }
     if (replay) playReplay(dt);
     else {
-      const far = M.ball.held < 0 && M.phase !== 'dead' ? M.ball : M.ball.held >= 0 ? { x: M.p[1 - M.ball.held].x, y: 1.4, z: M.p[1 - M.ball.held].z } : M.ball; for (const [i, f] of figs.entries()) f.show(M.p[i], M, intro > 0 ? dt : g, M.ball.held === i ? null : M.ball.held >= 0 ? { x: M.p[M.ball.held].x, y: 1.4, z: M.p[M.ball.held].z } : far);
+      const far = M.ball.held < 0 && M.phase !== 'dead' ? M.ball : M.ball.held >= 0 ? (q => ({ x: q.x, y: 1.4, z: q.z }))(M.p[M.dbl ? M.returner : 1 - M.ball.held]) : M.ball; for (const [i, f] of figs.entries()) f.show(M.p[i], M, intro > 0 ? dt : g, M.ball.held === i ? null : M.ball.held >= 0 ? { x: M.p[M.ball.held].x, y: 1.4, z: M.p[M.ball.held].z } : far);
       if (flip() < 0) for (const f of figs) { f.root.position.x = -f.root.position.x; f.root.position.z = -f.root.position.z; f.root.rotation.y += Math.PI; f.root.rotation.x = -f.root.rotation.x; f.root.rotation.z = -f.root.rotation.z; f.root.updateMatrix(); f.root.matrixWorldNeedsUpdate = true; }
-      drawBall(g); drawSpot(); drawDrop(); camera(dt); under(); if (!hold) record(); if (want && M.phase === 'dead' && M.phaseT > 1.15) startReplay();
+      drawBall(g); drawSpot(); drawDrop(); drawRing(); camera(dt); under(); if (!hold) record(); if (want && M.phase === 'dead' && M.phaseT > 1.15) startReplay();
     }
-    if (replay || intro > 0) spot.visible = drop.visible = false; dust.tick(g * (replay ? 0.4 : 1));
+    if (replay || intro > 0) spot.visible = drop.visible = ring.visible = false; dust.tick(g * (replay ? 0.4 : 1));
     const my = me(), p = M.p[my]; { const c = M.serving && M.server === my ? M.serving.charge / 0.99 : p.stroke ? p.charge : 0; if (c !== lastC) { lastC = c; const k = $('pad'), on = c ? (M.serving && M.server === my ? M.serving.type : p.stroke) : ''; for (const b of k.children) b.style.setProperty('--c', b.dataset.s === on ? c : 0); } }
-    if (M && !M.practice) { const bars = $('board').querySelectorAll('.stam'); bars.forEach((b, i) => { const st = Math.max(0, Math.min(1, M.p[i]?.stam ?? 1)); b.style.setProperty('--s', Math.round(st * 100) + '%'); b.className = 'stam' + (st < 0.62 ? ' low' : st < 0.8 ? ' mid' : ''); }); }
+    if (M && !M.practice) { const bars = $('board').querySelectorAll('.stam'); bars.forEach((b, i) => { const st = stam(i); b.style.setProperty('--s', Math.round(st * 100) + '%'); b.className = 'stam' + (st < 0.62 ? ' low' : st < 0.8 ? ' mid' : ''); }); }
     if (callT > 0 && (callT -= dt) <= 0) $('call').classList.remove('on'); if (spT > 0 && (spT -= dt) <= 0) $('speed').classList.remove('on'); if (hawkT > 0 && (hawkT -= dt) <= 0) $('hawk').hidden = true;
   } else if (figs.length && !$('menu').hidden) { showcase(dt); const t = arena ? arena.t * 0.05 : 0; if (arena?.photo) photoShot(1, 0, 1, 0, dt); else { eye.set(Math.sin(t) * 9, 5.2 + Math.sin(t * 0.7) * 0.8, 16.5); at.set(Math.sin(t) * -2, 2.6, -8); shot(eye, at, innerWidth < innerHeight ? 62 : 40, dt, 2); } }
   if (!arena || !running && $('menu').hidden) return; const menu_ = !$('menu').hidden; arena.tick(dt, menu_ ? null : ball.position, cam); dust.m.uniforms.px.value = (arena.photo ? lens.h : innerHeight) * renderer.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); if (window.__quiet) return; if (arena.photo && !menu_) { figs.forEach(f => f.root.updateMatrixWorld(true)); arena.ground(figs); }
@@ -415,7 +430,7 @@ function frame(dt) {
 let hid = false; function under() { const q = figs[me()].root.position; pv.set(q.x, 0.9, q.z).project(cam); const x = (pv.x + 1) / 2 * innerWidth, y = (1 - pv.y) / 2 * innerHeight, on = [...document.querySelectorAll('.k')].some(b => { const r = b.getBoundingClientRect(); return r.width && x > r.left - 30 && x < r.right + 30 && y > r.top - 40 && y < r.bottom + 40; }); if (on !== hid) $('pad').classList.toggle('faint', hid = on); }
 const wv = new V3(), wq = new THREE.Quaternion();
 function drawBall(dt) {
-  const b = M.ball, fl = flip(); ball.visible = true; const bs = M.seen(2) || b; let x = bs.x * fl, y = bs.y, z = bs.z * fl; const k = !arena.photo && cfg.cv === 'close' ? 0.82 : z < 0 ? 1.08 : 0.96;
+  const b = M.ball, fl = flip(); ball.visible = true; const bs = M.seen(-1) || b; let x = bs.x * fl, y = bs.y, z = bs.z * fl; const k = !arena.photo && cfg.cv === 'close' ? 0.82 : z < 0 ? 1.08 : 0.96;
   if (b.held >= 0) {
     const f = figs[b.held]; f.handWorld(v3); x = v3.x; y = v3.y - 0.05; z = v3.z - M.p[b.held].side * fl * 0.08;
     if (!M.serving) { const [, a = 0, e = 1, t = 9e9] = D.clips[f.info.clips.servewait].info || []; if (f.sw > t && f.sw <= e) { const u = (f.sw - t) / (e - t); y = 0.04 + (y - 0.04) * (u < 0.5 ? 1 - (2 * u) ** 2 : 1 - (2 - 2 * u) ** 2); } }
@@ -522,49 +537,51 @@ $('pause').addEventListener('click', pause); document.addEventListener('visibili
 // The match so far. Used by the pause menu and at the end; it is refilled after every point while it is on screen.
 function statRows() {
   const s = M.stats, pc = (a, b) => b ? `${Math.round(a / b * 100)}%` : '-', kmh = v => v ? `${Math.round(v * 3.6)} km/h` : '-', sets = M.score.done.map(g => g).concat(M.over ? [] : [M.score.tb && M.tbMode === 'tiebreak' ? M.score.pts : M.score.games]);
-  return [['', last(M.p[0].info.name), last(M.p[1].info.name)], [M.tbMode === 'tiebreak' ? 'Tiebreak' : M.sets > 1 ? 'Sets' : 'Games', ...[0, 1].map(i => sets.map(g => g[i]).join('  '))], ['Points won', ...s.won], ['Winners', ...s.winners], ['Aces', ...s.aces], ['Double faults', ...s.df], ['Errors (unforced)', ...[0, 1].map(i => `${s.errors[i]} (${s.unforced[i]})`)], ['First serves in', ...[0, 1].map(i => pc(s.in[i], s.serves[i]))], ['Fastest serve', ...s.serve.map(kmh)], ['Fastest shot', ...s.top.map(kmh)]];
+  return [['', teamName(0), teamName(1)], [M.tbMode === 'tiebreak' ? 'Tiebreak' : M.sets > 1 ? 'Sets' : 'Games', ...[0, 1].map(i => sets.map(g => g[i]).join('  '))], ['Points won', ...s.won], ['Winners', ...s.winners], ['Aces', ...s.aces], ['Double faults', ...s.df], ['Errors (unforced)', ...[0, 1].map(i => `${s.errors[i]} (${s.unforced[i]})`)], ['First serves in', ...[0, 1].map(i => pc(s.in[i], s.serves[i]))], ['Fastest serve', ...s.serve.map(kmh)], ['Fastest shot', ...s.top.map(kmh)]];
 }
 function fillStats(t) { t.replaceChildren(); for (const [n, a, b] of statRows()) { const r = t.insertRow(), h = document.createElement('th'); h.textContent = n; r.append(h); for (const v of [a, b]) r.insertCell().textContent = v; } return t; }
 let statBox = null; const statTable = () => (statBox = fillStats(el('table', 'stats')));
 function result() {
   if (!M) return; running = false; const w = M.score.sets[0] > M.score.sets[1] ? 0 : 1;
-  dialog(w === me() ? 'You win' : `${last(M.p[w].info.name)} wins`, [statTable()], net.active ? 'Menu' : 'Play again', () => net.active ? menu() : newMatch(), net.active ? '' : 'Menu', menu);
+  dialog(w === team(me()) ? 'You win' : `${teamName(w)} ${M.dbl ? 'win' : 'wins'}`, [statTable()], net.active ? 'Menu' : 'Play again', () => net.active ? menu() : newMatch(), net.active ? '' : 'Menu', menu);
 }
 // Online: the other player left, or nothing has been heard from them for a long time.
-function linkLost() { if (!M || M.over) return; const n = last(M.p[1 - net.idx].info.name); running = false; up(); dialog('Opponent left', [para(`The player using ${n} is no longer connected. The match has ended.`), statTable()], 'Menu', menu, '', null); net.close(); }
-net.onClose = () => { if (M) return linkLost(); if (!lobby) return; lobby = null; net.close(); dialog('Opponent left', [para('The other player left the room.')], 'OK', () => {}, '', null); };
-net.onQuiet = q => { if (!M || M.over) return; $('call').textContent = q ? 'Waiting for opponent\u2026' : ''; $('call').classList.toggle('on', q); callT = q ? 60 : 0; };
+function linkLost() { if (!M || M.over) return; const n = last(M.p[M.them].info.name), with_ = team(M.them) === team(M.you); running = false; up(); dialog(with_ ? 'Partner left' : 'Opponent left', [para(`The player using ${n} is no longer connected. The match has ended.`), statTable()], 'Menu', menu, '', null); net.close(); }
+net.onClose = () => { if (M) return linkLost(); if (!lobby) return; lobby = null; net.close(); dialog('Room closed', [para('The other player left the room.')], 'OK', () => {}, '', null); };
+net.onQuiet = q => { if (!M || M.over) return; $('call').textContent = q ? `Waiting for ${M.dbl && team(M.them) === team(M.you) ? 'partner' : 'opponent'}\u2026` : ''; $('call').classList.toggle('on', q); callT = q ? 60 : 0; };
 // The menu is a small stage: each .fig box in the page says where a live player stands and how tall.
 let page = 'home', who = 0, part = 'tee', spin = 0, spinV = 0.5, drag = null;
 const shade = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), d = g.createRadialGradient(32, 32, 2, 32, 32, 32); d.addColorStop(0, 'rgba(4,12,28,.62)'); d.addColorStop(1, 'rgba(4,12,28,0)'); g.fillStyle = d; g.fillRect(0, 0, 64, 64);
-  return [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.26), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.visible = false; m.layers.set(1); scene.add(m); return m; }); })();
+  return [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.26), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.visible = false; m.layers.set(1); scene.add(m); return m; }); })();
 const veil = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshBasicMaterial({ color: 0x06101f, transparent: true, opacity: 0.0, depthWrite: false, toneMapped: false })); veil.position.z = -8; veil.renderOrder = -5; veil.layers.set(1); veil.visible = false; scene.add(veil);
 function stageFor(on) {
-  document.body.classList.toggle('inmenu', on); veil.visible = false; for (const m of shade) m.visible = false; view.snap = true; ball.visible = trail.visible = drop.visible = spot.visible = ballShadow.visible = bounceRing.visible = impactFlash.visible = false; if (on) snd.murmur(0.035);
+  document.body.classList.toggle('inmenu', on); veil.visible = false; for (const m of shade) m.visible = false; view.snap = true; ball.visible = trail.visible = drop.visible = spot.visible = ring.visible = ballShadow.visible = bounceRing.visible = impactFlash.visible = false; if (on) snd.murmur(0.035);
 }
 function showcase(dt) {
   const px = innerHeight / (2 * 20 * Math.tan(Math.PI * 8 / 180)); if (!drag && page === 'outfit') spin += dt * spinV;
   figs.forEach((f, i) => {
     const box = document.querySelector(`#menu .pg[data-p=${page}] .fig[data-f="${i}"]`), r = box?.getBoundingClientRect(), on = !!r && r.width > 0 && !box.hidden; f.root.visible = shade[i].visible = on; if (!on) return;
     const k = Math.min(r.height / 2.12, r.width / 1.25) / px, s = f.info.height / 100 / 17.7 * k, x = (r.left + r.width / 2 - innerWidth / 2) / px, y = (innerHeight / 2 - r.bottom) / px + 0.07 * k;
-    f.root.scale.set(f.info.hand === 'L' ? -s : s, s, s); f.root.position.set(x, y, 0); f.root.rotation.x = f.root.rotation.z = 0; f.root.rotation.y = page === 'outfit' ? spin : i ? -0.42 : 0.42; shade[i].position.set(x, y + 0.02 * k, -0.6); shade[i].scale.setScalar(k);
+    f.root.scale.set(f.info.hand === 'L' ? -s : s, s, s); f.root.position.set(x, y, 0); f.root.rotation.x = f.root.rotation.z = 0; f.root.rotation.y = page === 'outfit' ? spin : box.closest('.flip') ? -0.42 : 0.42; shade[i].position.set(x, y + 0.02 * k, -0.6); shade[i].scale.setScalar(k);
     f.idle = (f.idle || 0) + dt * 30; const c = f.info.clips; if (f.show1 !== undefined) { f.show1 += dt * 30; if (f.show1 < D.clips[c.fhA].n - 1) return f.pose(c.fhA, f.show1, dt, 0.2); f.show1 = undefined; }
     f.pose(c.wait, f.idle % (D.clips[c.wait].n - 1), dt, 0.3);
   });
 }
 function go(p) { page = p; const m = $('menu'); m.dataset.s = p; for (const s of m.querySelectorAll('.pg')) s.hidden = s.dataset.p !== p; for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.go === p ? 'page' : 'false'); if (p === 'outfit') { spin = 0.35; figs.forEach(f => { f.show1 = undefined; }); } setup(); }
-function menu() { if (net.active || net.peer) net.close(); M = null; running = false; walk(0); replay = null; intro = 0; $('rep').hidden = $('card').hidden = $('hawk').hidden = true; $('hud').hidden = true; $('menu').hidden = false; $('load').hidden = true; setCourt(D.courts.find(c => c.id === cfg.ct)); figures(true); stageFor(true); go('home'); }
-const keepCfg = () => store.set('pt2-cfg', cfg), info = i => D.players.find(p => p.id === (i ? cfg.op : cfg.me));
+function menu() { if (net.active || net.peer) net.close(); if (before) { Object.assign(cfg, before); before = null; keepCfg(); } online = null; M = null; running = false; walk(0); replay = null; intro = 0; $('rep').hidden = $('card').hidden = $('hawk').hidden = true; $('hud').hidden = true; $('menu').hidden = false; $('load').hidden = true; setCourt(D.courts.find(c => c.id === cfg.ct)); figures(true); stageFor(true); go('home'); }
+const keepCfg = () => store.set('pt2-cfg', cfg), info = i => D.players.find(p => p.id === cfg[SLOT[i]]);
+let before = null; const own = () => { const o = {}; for (const k of ['md', 'me', 'op', 'pa', 'o2', 'ln', 'sp', 'as', 'lv']) o[k] = cfg[k]; return o; }; // your own menu choices, put back after an online match
+let pair = 0; const shown = () => !dbl() ? [0, 1] : pair ? [1, 3] : [0, 2]; // the two players on the Players page
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (tag === 'button') e.type = 'button'; if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-function setPlayer(i, id) { cfg[i ? 'op' : 'me'] = id; keepCfg(); figures(); figs[i].show1 = 0; setup(); }
-const step = (i, d) => { const ids = D.players.map(p => p.id).filter(id => id !== info(1 - i).id); setPlayer(i, ids[(ids.indexOf(info(i).id) + d + ids.length) % ids.length]); };
+function setPlayer(i, id) { cfg[SLOT[i]] = id; keepCfg(); figures(); figs[i].show1 = 0; setup(); }
+const step = (i, d) => { const ids = D.players.map(p => p.id).filter(id => id === cfg[SLOT[i]] || !cast().includes(id)); setPlayer(i, ids[(ids.indexOf(info(i).id) + d + ids.length) % ids.length]); };
 function chips(id, list, key) { $(id).replaceChildren(...list.map(([v, t]) => { const b = el('button', '', t); b.dataset.v = v; b.setAttribute('aria-pressed', cfg[key] === v); b.onclick = () => { cfg[key] = v; keepCfg(); if (key === 'gq') { quality(v === 'low' ? 0 : 2); seen = slow = 0; } if (key === 'vw') { setCourt(court); figures(true); stageFor(true); } if (key === 'td' && arena) { arena.setTime(v); renderer.shadowMap.once = false; } setup(); }; return b; })); }
 const KITS = [['Classic white', '#f4f4f2', '#f4f4f2'], ['Night', '#1d1e22', '#1d1e22'], ['Navy and white', '#1b2c57', '#f4f4f2'], ['Red and black', '#d8283c', '#1d1e22'], ['Sky and navy', '#7cc4f0', '#1b2c57'], ['Yellow and blue', '#f4dc3a', '#1f6fd6'], ['Pink and white', '#f27aa8', '#f4f4f2'], ['Teal and orange', '#0c8a8a', '#f58a24']];
 function wear(o) { const kit = (cfg.kit ||= {})[info(who).id] ||= {}; for (const k in o) if (o[k]) kit[k] = o[k]; else delete kit[k]; keepCfg(); figs[who].paint(); setup(); }
 function outfit() {
   const white = cfg.ct === '02'; $('ofig').parentElement.classList.toggle('white', white); $('rule').hidden = !white;
-  const p = info(who), kit = cfg.kit?.[p.id] || {}; $('ofig').dataset.f = who; $('oname').textContent = p.name;
-  $('whom').replaceChildren(...[0, 1].map(i => { const b = el('button', '', last(info(i).name)); b.setAttribute('aria-pressed', who === i); b.onclick = () => { who = i; setup(); }; return b; }));
+  if (who >= cast().length) who = 0; const p = info(who), kit = cfg.kit?.[p.id] || {}; $('ofig').dataset.f = who; $('oname').textContent = p.name;
+  $('whom').replaceChildren(...(dbl() ? [0, 2, 1, 3] : [0, 1]).map(i => { const b = el('button', '', last(info(i).name)); b.setAttribute('aria-pressed', who === i); b.onclick = () => { who = i; setup(); }; return b; }));
   $('part').replaceChildren(...[['tee', 'Tee'], ['shorts', 'Shorts']].map(([k, t]) => { const b = el('button', '', t), d = el('i', kit[k] ? '' : 'none'); if (kit[k]) d.style.background = kit[k]; b.append(d); b.dataset.part = k; b.setAttribute('aria-pressed', part === k); b.onclick = () => { part = k; setup(); }; return b; }));
   $('dyes').replaceChildren(...DYES.map(([n, c]) => { const b = el('button', 'sw'); b.style.setProperty('--c', c); b.setAttribute('aria-label', n); b.title = n; b.setAttribute('aria-pressed', kit[part] === c); b.onclick = () => wear({ [part]: c }); return b; }));
   $('kits').replaceChildren(...KITS.map(([n, a, b]) => { const e = el('button', 'kit'); e.style.setProperty('--c', a); e.style.setProperty('--d', b); e.setAttribute('aria-label', n); e.title = n; e.setAttribute('aria-pressed', kit.tee === a && kit.shorts === b); e.onclick = () => wear({ tee: a, shorts: b }); return e; }));
@@ -573,12 +590,19 @@ function outfit() {
 const VIEWS = [['photo', 'Photo court'], ['3d', '3D stadium']], CAMS = [['tv', 'Broadcast'], ['close', 'Behind player']], LN = [['tb', 'Tiebreak'], ['quick', 'First to 2'], ['short', 'First to 4'], ['set', 'One set'], ['long', 'Best of 3']];
 function setup() {
   const ids = D.players.map(p => p.id), pick = (k, l, d) => { if (!l.includes(cfg[k])) cfg[k] = d; };
-  if (cfg.ln === 'practice') cfg.ln = 'quick';
-  pick('me', ids, ids[0]); pick('op', ids.filter(i => i !== cfg.me), ids.find(i => i !== cfg.me)); pick('ct', D.courts.map(c => c.id), '03'); pick('lv', Object.keys(LEVELS), 'pro'); pick('ln', LN.map(l => l[0]), 'set'); pick('sp', ['slow', 'easy', 'real'], 'real'); pick('as', ['auto', 'self'], 'auto');
+  if (cfg.ln === 'practice') cfg.ln = 'quick'; // online, two people may both have chosen the same player
+  pick('me', ids, ids[0]); pick('op', online ? ids : ids.filter(i => i !== cfg.me), ids.find(i => i !== cfg.me)); pick('md', ['singles', 'doubles'], 'singles');
+  for (const k of ['pa', 'o2']) { const free = online ? ids : ids.filter(i => i !== cfg.me && i !== cfg.op && (k === 'pa' || i !== cfg.pa)); pick(k, free, free[0]); }
+  pick('ct', D.courts.map(c => c.id), '03'); pick('lv', Object.keys(LEVELS), 'pro'); pick('ln', LN.map(l => l[0]), 'set'); pick('sp', ['slow', 'easy', 'real'], 'real'); pick('as', ['auto', 'self'], 'auto');
   const court = D.courts.find(c => c.id === cfg.ct); pick('vw', ['photo', '3d'], 'photo'); pick('td', Object.keys(TIMES), 'day'); pick('cv', CAMS.map(c => c[0]), 'tv'); pick('gq', ['auto', 'high', 'low'], 'auto'); pick('rp', ['all', 'on', 'off'], 'on');
-  for (const i of [0, 1]) for (const n of document.querySelectorAll(`[data-name="${i}"]`)) n.textContent = info(i).name;
+  shown().forEach((i, k) => { // left and right half of the Players page
+    const h = document.querySelectorAll('[data-p=players] .pl')[k]; h.querySelector('h2').textContent = info(i).name; h.querySelector('small').textContent = dbl() ? ['You', 'Opponent 1', 'Partner', 'Opponent 2'][i] : k ? 'Opponent' : 'You'; h.querySelector('.fig').dataset.f = i; for (const b of h.querySelectorAll('.arr')) b.dataset.w = i;
+  });
+  $('pairs').hidden = !dbl(); for (const b of $('pairs').children) b.setAttribute('aria-pressed', +b.dataset.v === pair); document.querySelector('[data-p=players]').classList.toggle('four', dbl());
+  for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.v === cfg.md);
+  { const n = i => last(info(i).name), us = dbl() ? `${n(0)} / ${n(2)}` : n(0), them = dbl() ? `${n(1)} / ${n(3)}` : n(1); $('lineup').replaceChildren(el('b', '', us), el('i', '', 'v'), el('b', '', them)); $('lineup').setAttribute('aria-label', `${us} against ${them}. Change players`); $('create-room').textContent = dbl() ? 'CREATE DOUBLES ROOM' : 'CREATE SINGLES ROOM'; }
   $('sum').textContent = `${LN.find(l => l[0] === cfg.ln)[1]}, ${LEVELS[cfg.lv].name}, ${court.name}`;
-  for (const i of [0, 1]) $('st' + i).replaceChildren(...[['Serve', 'svP'], ['Forehand', 'fhP'], ['Backhand', 'bhP'], ['Speed', 'speed'], ['Net', 'net']].map(([t, k]) => { const v = info(i).skill[k] | 0, d = el('div', 'bar', t), b = el('i'); b.style.setProperty('--v', Math.min(100, v / 62 * 100) + '%'); d.append(b); return d; }));
+  shown().forEach((i, n) => $('st' + n).replaceChildren(...[['Serve', 'svP'], ['Forehand', 'fhP'], ['Backhand', 'bhP'], ['Speed', 'speed'], ['Net', 'net']].map(([t, k]) => { const v = info(i).skill[k] | 0, d = el('div', 'bar', t), b = el('i'); b.style.setProperty('--v', Math.min(100, v / 62 * 100) + '%'); d.append(b); return d; })));
   $('ct').replaceChildren(...D.courts.map(c => { const b = el('button', 'court'), im = el('img'); im.src = flat() || c.id > '04' ? urls['t' + c.id] ||= url(c.thumb, 'image/jpeg') : `court-${c.id}.jpg`; im.alt = ''; b.append(im, el('b', '', c.name), el('span', '', c.surface[0].toUpperCase() + c.surface.slice(1))); b.dataset.v = c.id; b.setAttribute('aria-pressed', cfg.ct === c.id); b.onclick = () => { cfg.ct = c.id; keepCfg(); setCourt(c); figures(true); stageFor(true); setup(); }; return b; }));
   if ($('qcourts')) {
     const order = ['02', '01', '03', '04', '06', '10', '11', '12', '13'];
@@ -596,10 +620,12 @@ function setup() {
   }
   chips('lv', Object.entries(LEVELS).map(([k, l]) => [k, l.name]), 'lv'); chips('ln', LN, 'ln'); chips('sp', [['slow', 'Slow'], ['easy', 'Relaxed'], ['real', 'Real time']], 'sp'); chips('as', [['auto', 'Runs to the ball'], ['self', 'I move']], 'as');
   chips('vw', VIEWS, 'vw'); $('vw').parentElement.hidden = !!court.photoOnly; $('tdrow').hidden = $('cvrow').hidden = cfg.vw !== '3d'; chips('cv', CAMS, 'cv'); chips('gq', [['auto', 'Auto'], ['high', 'High'], ['low', 'Light']], 'gq'); chips('rp', [['all', 'Every point'], ['on', 'Highlights'], ['off', 'Off']], 'rp'); chips('td', Object.entries(TIMES).map(([k, t]) => [k, t.name]), 'td');
-  outfit(); const v = store.get('pt2-save', null); $('resume').hidden = !v; if (v?.score) $('resume').textContent = `Continue, ${v.score.games[0]}-${v.score.games[1]}`;
+  outfit(); const v = store.get('pt2-save', null); $('resume').hidden = !v; if (v?.score) $('resume').textContent = `Continue ${v.score.games[0]}-${v.score.games[1]}`;
 }
 const start1 = pr => { audioOn(); cfg.pr = pr; keepCfg(); newMatch(); };
 $('play').addEventListener('click', () => start1(false)); $('prac').addEventListener('click', () => start1(true)); $('go').addEventListener('click', () => start1(false));
+for (const b of $('mode').children) b.addEventListener('click', () => { if (cfg.md === b.dataset.v) return; cfg.md = b.dataset.v; keepCfg(); figures(); setup(); });
+for (const b of $('pairs').children) b.addEventListener('click', () => { pair = +b.dataset.v; setup(); });
 $('home').addEventListener('click', () => go('home')); for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => go(b.dataset.go));
 for (const b of document.querySelectorAll('[data-step]')) b.addEventListener('click', () => step(+b.dataset.w, +b.dataset.step));
 $('orig').addEventListener('click', () => wear({ tee: '', shorts: '' }));
@@ -616,161 +642,102 @@ $('file').addEventListener('change', async e => { const f = e.target.files[0]; i
 layout(); requestAnimationFrame(loop);
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ live: M && !M.over ? { cfg, score: M.score, stats: M.stats } : null }));
 let lobby = null;
+// Two people in a room can play singles, or doubles as partners against two computer players, or doubles against each other with a computer partner each.
+const MODES = [['singles', 'Singles'], ['with', 'Doubles, same team'], ['against', 'Doubles, opponents']];
 function openLobby() {
-  const my = net.idx;
-  const myKit = { ...(cfg.kit?.[cfg.me] || {}) };
-  lobby = {
-    ct: cfg.ct,
-    p: [
-      { id: cfg.me, kit: {}, ready: false },
-      { id: cfg.op, kit: {}, ready: false }
-    ]
-  };
-  lobby.p[my] = { id: cfg.me, kit: myKit, ready: false };
-
-  const sendPick = () => {
-    const mine = lobby.p[my];
-    net.send({ t: 'pick', id: mine.id, kit: mine.kit, ready: mine.ready, ct: net.role === 'host' ? lobby.ct : undefined });
-  };
+  const my = net.idx, seat = id => ({ id, kit: {}, ready: false, cpu: '' }); // cpu = the computer player this person picks: a partner, or one of the two opponents
+  lobby = { ct: cfg.ct, lv: cfg.lv, md: dbl() ? 'with' : 'singles', p: [seat(cfg.me), seat(cfg.op)] };
+  lobby.p[my] = { id: cfg.me, kit: { ...(cfg.kit?.[cfg.me] || {}) }, ready: false, cpu: my ? cfg.o2 : cfg.pa };
+  const byId = (id, d) => D.players.find(p => p.id === id) || D.players[d];
+  // The host has the last word on what everyone sees, so the two screens never disagree for long.
+  const sendPick = (extra = {}) => { const m = lobby.p[my]; net.send({ t: 'pick', id: m.id, kit: m.kit, ready: m.ready, cpu: m.cpu, ...(net.role === 'host' ? { ct: lobby.ct, lv: lobby.lv, md: lobby.md } : {}), ...extra }); };
+  // Nobody is on court twice in doubles, as far as the computer players go: each of them moves on to a free player.
+  const settle = () => { const m = lobby.p[my], o = lobby.p[1 - my], used = [m.id, o.id, ...(my ? [o.cpu] : [])]; if (!m.cpu || used.includes(m.cpu)) m.cpu = D.players.map(p => p.id).find(id => !used.includes(id)); };
+  const change = (extra, all) => { lobby.p[my].ready = false; if (all) lobby.p[1 - my].ready = false; // a change that both people see asks both to say Ready again
+    settle(); sendPick(extra); renderLobby(); };
 
   const renderLobby = () => {
     if (!lobby) return;
-    const mine = lobby.p[my], opp = lobby.p[1 - my];
-    const myInfo = D.players.find(p => p.id === mine.id) || D.players[0];
-    const oppInfo = D.players.find(p => p.id === opp.id) || D.players[1];
-    const ctInfo = D.courts.find(c => c.id === lobby.ct) || D.courts[0];
+    const mine = lobby.p[my], opp = lobby.p[1 - my], host = net.role === 'host', four = lobby.md !== 'singles', wrap = el('div', 'lobby');
+    const cpu0 = mine.cpu; settle(); if (cpu0 !== mine.cpu) sendPick();
+    const row = (label, ...x) => { const r = el('div', 'lrow'); r.append(el('span', 'llab', label), ...x); return r; };
+    const wheel = (name, turn) => { const c = el('div', 'lctrl'), a = el('button', 'btn', '\u2039'), b = el('button', 'btn', '\u203a'); a.setAttribute('aria-label', 'Previous'); b.setAttribute('aria-label', 'Next'); a.onclick = () => turn(-1); b.onclick = () => turn(1); c.append(a, el('b', '', name), b); return c; };
+    const next = (ids, id, d) => ids[(ids.indexOf(id) + d + ids.length) % ids.length], ids = D.players.map(p => p.id);
 
-    const wrap = el('div', 'lobby');
+    // Match type: either person may change it.
+    const seg = el('div', 'lmode'); for (const [v, t] of MODES) { const b = el('button', '', t); b.dataset.v = v; b.setAttribute('aria-pressed', lobby.md === v); b.onclick = () => { if (lobby.md === v) return; lobby.md = v; change({ md: v }, true); }; seg.append(b); }
 
-    // Player picker row
-    const pRow = el('div', 'lrow');
-    const pLab = el('span', 'llab', 'Your player');
-    const pCtrl = el('div', 'lctrl');
-    const prevP = el('button', 'btn', '‹');
-    const pName = el('b', '', myInfo.name);
-    const nextP = el('button', 'btn', '›');
-    const cycleP = d => {
-      const ids = D.players.map(p => p.id);
-      mine.id = ids[(ids.indexOf(mine.id) + d + ids.length) % ids.length];
-      mine.kit = { ...(cfg.kit?.[mine.id] || {}) };
-      mine.ready = false;
-      cfg.me = mine.id; keepCfg();
-      sendPick(); renderLobby();
-    };
-    prevP.onclick = () => cycleP(-1);
-    nextP.onclick = () => cycleP(1);
-    pCtrl.append(prevP, pName, nextP);
-    pRow.append(pLab, pCtrl);
+    const who = row('Your player', wheel(byId(mine.id, 0).name, d => { mine.id = next(ids, mine.id, d); mine.kit = { ...(cfg.kit?.[mine.id] || {}) }; cfg.me = mine.id; keepCfg(); change(); }));
+    const cpuRow = four && row(lobby.md === 'with' ? `Opponent ${my + 1} (computer)` : 'Your partner (computer)', wheel(byId(mine.cpu, 2).name, d => { const used = [mine.id, opp.id, opp.cpu]; mine.cpu = next(ids.filter(i => i === mine.cpu || !used.includes(i)), mine.cpu, d); change(); }));
 
-    // Outfit picker row
-    const kRow = el('div', 'lrow');
-    const kLab = el('span', 'llab', lobby.ct === '02' ? 'Outfit (All white at Wimbledon)' : 'Your outfit');
-    const kGrid = el('div', 'lkits');
-    const origBtn = el('button', 'kit orig-kit', 'Orig');
-    origBtn.setAttribute('aria-pressed', !mine.kit.tee && !mine.kit.shorts);
-    origBtn.onclick = () => {
-      mine.kit = {};
-      if (cfg.kit) delete cfg.kit[mine.id];
-      keepCfg(); mine.ready = false; sendPick(); renderLobby();
-    };
-    kGrid.append(origBtn);
-    for (const [n, a, b] of KITS) {
-      const kb = el('button', 'kit');
-      kb.style.setProperty('--c', a); kb.style.setProperty('--d', b);
-      kb.title = n; kb.setAttribute('aria-label', n);
-      kb.setAttribute('aria-pressed', mine.kit.tee === a && mine.kit.shorts === b);
-      kb.onclick = () => {
-        mine.kit = { tee: a, shorts: b };
-        (cfg.kit ||= {})[mine.id] = { tee: a, shorts: b };
-        keepCfg(); mine.ready = false; sendPick(); renderLobby();
-      };
-      kGrid.append(kb);
-    }
-    kRow.append(kLab, kGrid);
+    const grid = el('div', 'lkits'), orig = el('button', 'kit orig-kit', 'Orig'); orig.setAttribute('aria-pressed', !mine.kit.tee && !mine.kit.shorts);
+    orig.onclick = () => { mine.kit = {}; if (cfg.kit) delete cfg.kit[mine.id]; keepCfg(); change(); }; grid.append(orig);
+    for (const [n, a, b] of KITS) { const k = el('button', 'kit'); k.style.setProperty('--c', a); k.style.setProperty('--d', b); k.title = n; k.setAttribute('aria-label', n); k.setAttribute('aria-pressed', mine.kit.tee === a && mine.kit.shorts === b); k.onclick = () => { mine.kit = { tee: a, shorts: b }; (cfg.kit ||= {})[mine.id] = { tee: a, shorts: b }; keepCfg(); change(); }; grid.append(k); }
 
-    // Court row (Host can change, Guest sees Host's choice)
-    const cRow = el('div', 'lrow');
-    const cLab = el('span', 'llab', 'Court');
-    if (net.role === 'host') {
-      const cCtrl = el('div', 'lctrl');
-      const prevC = el('button', 'btn', '‹');
-      const cName = el('b', '', ctInfo.name);
-      const nextC = el('button', 'btn', '›');
-      const cycleC = d => {
-        const ids = D.courts.map(c => c.id);
-        lobby.ct = ids[(ids.indexOf(lobby.ct) + d + ids.length) % ids.length];
-        cfg.ct = lobby.ct; keepCfg();
-        mine.ready = false; sendPick(); renderLobby();
-      };
-      prevC.onclick = () => cycleC(-1);
-      nextC.onclick = () => cycleC(1);
-      cCtrl.append(prevC, cName, nextC);
-      cRow.append(cLab, cCtrl);
-    } else {
-      cRow.append(cLab, el('b', 'lval', ctInfo.name));
-    }
+    // Court and computer level: the host chooses, the guest sees the choice.
+    const ctName = (D.courts.find(c => c.id === lobby.ct) || D.courts[0]).name, lvName = LEVELS[lobby.lv]?.name || '';
+    const court_ = row('Court', host ? wheel(ctName, d => { lobby.ct = cfg.ct = next(D.courts.map(c => c.id), lobby.ct, d); keepCfg(); change({}, true); }) : el('b', 'lval', ctName));
+    const level = four && row('Computer level', host ? wheel(lvName, d => { lobby.lv = cfg.lv = next(Object.keys(LEVELS), lobby.lv, d); keepCfg(); change({}, true); }) : el('b', 'lval', lvName));
 
-    // Opponent status row
-    const oRow = el('div', 'lopp');
-    oRow.innerHTML = `Opponent: <b>${oppInfo.name}</b> — <span>${opp.ready ? 'Ready ✓' : 'Choosing…'}</span>`;
+    const two = (a, b) => { if (!b) return a; const d = el('div', 'lpair'); d.append(a, b); return d; };
+    const status = el('div', 'lopp'), st = el('span', '', opp.ready ? 'Ready \u2713' : 'Choosing\u2026'); status.append(`${lobby.md === 'with' ? 'Partner' : 'Opponent'}: `, el('b', '', byId(opp.id, 1).name), ...(four ? [lobby.md === 'with' ? `, Opponent ${2 - my}: ${byId(opp.cpu, 3).name}` : ` with ${byId(opp.cpu, 3).name}`] : []), ' \u2014 ', st);
+    wrap.append(seg, two(who, cpuRow), row(lobby.ct === '02' ? 'Outfit (All white at Wimbledon)' : 'Your outfit', grid), two(court_, level), status);
 
-    wrap.append(pRow, kRow, cRow, oRow);
-
-    const readyText = mine.ready ? (opp.ready ? 'Starting…' : 'Waiting for opponent…') : 'Ready';
-    dialog(`Room ${net.code}`, [wrap], readyText, () => {
+    dialog(`Room ${net.code}`, [wrap], mine.ready ? (opp.ready ? 'Starting\u2026' : 'Waiting for the other player\u2026') : 'Ready', () => {
       mine.ready = !mine.ready;
       sendPick();
-      if (net.role === 'host' && lobby.p[0].ready && lobby.p[1].ready) launchOnline();
+      if (host && lobby.p[0].ready && lobby.p[1].ready) launchOnline();
       else renderLobby();
     }, 'Leave', () => { lobby = null; net.close(); });
   };
 
   lobby.render = renderLobby;
-  sendPick();
+  settle(); sendPick();
   renderLobby();
 }
 
 function launchOnline() {
   if (!lobby || net.role !== 'host') return;
-  cfg.me = lobby.p[0].id; cfg.op = lobby.p[1].id; cfg.ct = lobby.ct; cfg.pr = false; keepCfg();
-  const seed = (Math.random() * 1e9) | 0;
-  const kits = [lobby.p[0].kit, lobby.p[1].kit];
-  net.send({ t: 'start', seed, cfg: { me: cfg.me, op: cfg.op, ct: cfg.ct, ln: cfg.ln, sp: cfg.sp, as: cfg.as }, kits });
-  lobby = null;
-  $('dlg').close();
-  setup();
-  newMatch(null, seed, kits);
+  const [h, g] = lobby.p, md = lobby.md, all = D.players.map(p => p.id), used = new Set([h.id, g.id]), cpu = [h.cpu, g.cpu].map(id => { if (!id || used.has(id)) id = all.find(i => !used.has(i)); used.add(id); return id; });
+  before = own(); before.me = h.id;
+  // Players 0 and 2 are the host's team. As partners the guest is number 2; as opponents number 1.
+  const pick = md === 'with' ? { me: h.id, op: cpu[0], pa: g.id, o2: cpu[1] } : { me: h.id, op: g.id, pa: cpu[0], o2: cpu[1] }, humans = md === 'with' ? [0, 2] : [0, 1];
+  Object.assign(cfg, pick, { md: md === 'singles' ? md : 'doubles', ct: lobby.ct, lv: lobby.lv, pr: false });
+  const seed = (Math.random() * 1e9) | 0, guest = humans[1], kits = cast().map((id, i) => i === 0 ? h.kit : i === guest ? g.kit : {});
+  const c = {}; for (const k of ['me', 'op', 'pa', 'o2', 'md', 'ct', 'ln', 'sp', 'as', 'lv']) c[k] = cfg[k];
+  net.send({ t: 'start', seed, cfg: c, kits, humans });
+  beginOnline(seed, kits, humans, 0);
 }
+function beginOnline(seed, kits, humans, n) { lobby = null; online = { humans, you: humans[n] }; $('dlg').close(); setup(); newMatch(null, seed, kits); }
 
 net.onData = d => {
   if (d.t === 'pick' && lobby) {
     const o = 1 - net.idx;
-    lobby.p[o] = { id: d.id, kit: d.kit || {}, ready: !!d.ready };
-    if (d.ct && net.role === 'guest') lobby.ct = d.ct;
+    lobby.p[o] = { id: d.id, kit: d.kit || {}, ready: !!d.ready, cpu: d.cpu || '' };
+    if (net.role === 'guest') { for (const k of ['ct', 'lv', 'md']) if (d[k]) { if (lobby[k] !== d[k]) lobby.p[1].ready = false; lobby[k] = d[k]; } }
+    else if (d.md && d.md !== lobby.md) { lobby.md = d.md; lobby.p[0].ready = false; net.send({ t: 'pick', ...lobby.p[0], ct: lobby.ct, lv: lobby.lv, md: lobby.md }); }
     if (net.role === 'host' && lobby.p[0].ready && lobby.p[1].ready) launchOnline();
     else lobby.render?.();
   } else if (d.t === 'start') {
-    lobby = null;
+    before = own();
     cfg = { ...cfg, ...d.cfg, pr: false };
-    setup();
-    newMatch(null, d.seed, d.kits || null);
-    $('dlg').close();
+    beginOnline(d.seed, d.kits || null, d.humans || [0, 1], 1);
   } else if (M && d.t === 'aim') {
-    const p = M.p[1 - net.idx]; p.aimX = p.moveX = d.x; p.aimZ = p.moveZ = d.y;
+    const p = M.p[M.them]; p.aimX = p.moveX = d.x; p.aimZ = p.moveZ = d.y;
   } else if (M && d.t === 'press' && net.role === 'host') {
-    M.press(d.s, 1);
+    M.press(d.s, M.them);
   } else if (M && d.t === 'rel' && net.role === 'host') {
-    M.release(1);
+    M.release(M.them);
   } else if (M && d.t === 'sync' && net.role === 'guest') {
     M.t = d.mt; M.phase = d.ph; M.phaseT = d.pt; M.sx = d.sx; M.fault = d.flt;
-    M.hits = d.hi; M.last = d.la; M.bounces = d.bn; M.isServe = d.is; M.over = d.ov; M.score = d.sc; if (d.ss) M.stats = d.ss;
+    M.hits = d.hi; M.last = d.la; M.taker = d.tk; M.bounces = d.bn; M.isServe = d.is; M.over = d.ov; M.score = d.sc; if (d.ss) M.stats = d.ss;
     const [bx, by, bz, bvx, bvy, bvz, bwx, bwy, bwz, bheld] = d.b;
     if (bheld >= 0 || Math.hypot(bx - M.ball.x, by - M.ball.y, bz - M.ball.z) > 1.8) {
       M.ball.x = bx; M.ball.y = by; M.ball.z = bz; M._tb = null;
     } else { M._tb = [bx, by, bz]; }
     M.ball.vx = bvx; M.ball.vy = bvy; M.ball.vz = bvz; M.ball.wx = bwx; M.ball.wy = bwy; M.ball.wz = bwz; M.ball.held = bheld;
     M.serving = d.sv ? { type: d.sv.type, t: d.sv.t, charge: d.sv.ch, held: d.sv.h, c: M.p[M.server].clips.serve } : null;
-    M._tp ||= [{ x: M.p[0].x, z: M.p[0].z }, { x: M.p[1].x, z: M.p[1].z }];
+    M._tp ||= M.p.map(q => ({ x: q.x, z: q.z }));
     d.p.forEach((v, i) => {
       const q = M.p[i];
       if (Math.hypot(v.x - q.x, v.z - q.z) > 1.8) { q.x = v.x; q.z = v.z; }
