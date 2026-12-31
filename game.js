@@ -592,6 +592,8 @@ function outfit() {
   $('orig').disabled = !kit.tee && !kit.shorts;
 }
 const VIEWS = [['photo', 'Photo court'], ['3d', '3D stadium']], CAMS = [['tv', 'Broadcast'], ['close', 'Behind player']], LN = [['tb', 'Tiebreak'], ['quick', 'First to 2'], ['short', 'First to 4'], ['set', 'One set'], ['long', 'Best of 3']];
+const thumb = c => flat() || c.id > '04' ? urls['t' + c.id] ||= url(c.thumb, 'image/jpeg') : `court-${c.id}.jpg`;
+function toCourt(c) { cfg.ct = c.id; keepCfg(); setCourt(c); figures(true); stageFor(true); setup(); }
 function setup() {
   const ids = D.players.map(p => p.id), pick = (k, l, d) => { if (!l.includes(cfg[k])) cfg[k] = d; };
   if (cfg.ln === 'practice') cfg.ln = 'quick';
@@ -605,23 +607,10 @@ function setup() {
   $('pairs').hidden = !dbl(); for (const b of $('pairs').children) b.setAttribute('aria-pressed', +b.dataset.v === pair); document.querySelector('[data-p=players]').classList.toggle('four', dbl());
   for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.v === cfg.md);
   { const n = i => last(info(i).name), us = dbl() ? `${n(0)} / ${n(2)}` : n(0), them = dbl() ? `${n(1)} / ${n(3)}` : n(1); $('lineup').replaceChildren(el('b', '', us), el('i', '', 'v'), el('b', '', them)); $('lineup').setAttribute('aria-label', `${us} against ${them}. Change players`); $('create-room').textContent = dbl() ? 'CREATE DOUBLES ROOM' : 'CREATE SINGLES ROOM'; }
-  $('sum').textContent = `${LN.find(l => l[0] === cfg.ln)[1]}, ${LEVELS[cfg.lv].name}, ${court.name}`;
+  $('sum').textContent = `${LN.find(l => l[0] === cfg.ln)[1]}, ${LEVELS[cfg.lv].name} level`;
   shown().forEach((i, n) => $('st' + n).replaceChildren(...[['Serve', 'svP'], ['Forehand', 'fhP'], ['Backhand', 'bhP'], ['Speed', 'speed'], ['Net', 'net']].map(([t, k]) => { const v = info(i).skill[k] | 0, d = el('div', 'bar', t), b = el('i'); b.style.setProperty('--v', Math.min(100, v / 62 * 100) + '%'); d.append(b); return d; })));
-  $('ct').replaceChildren(...D.courts.map(c => { const b = el('button', 'court'), im = el('img'); im.src = flat() || c.id > '04' ? urls['t' + c.id] ||= url(c.thumb, 'image/jpeg') : `court-${c.id}.jpg`; im.alt = ''; b.append(im, el('b', '', c.name), el('span', '', c.surface[0].toUpperCase() + c.surface.slice(1))); b.dataset.v = c.id; b.setAttribute('aria-pressed', cfg.ct === c.id); b.onclick = () => { cfg.ct = c.id; keepCfg(); setCourt(c); figures(true); stageFor(true); setup(); }; return b; }));
-  if ($('qcourts')) {
-    const order = ['02', '01', '03', '04', '06', '10', '11', '12', '13'];
-    const allCourts = [...order.map(id => D.courts.find(c => c.id === id)).filter(Boolean), ...D.courts.filter(c => !order.includes(c.id))];
-    $('qcourts').replaceChildren(...allCourts.map(c => {
-      const b = el('button', 'qc'), im = el('img');
-      im.src = flat() || c.id > '04' ? urls['t' + c.id] ||= url(c.thumb, 'image/jpeg') : `court-${c.id}.jpg`;
-      im.alt = '';
-      b.append(im, el('span', '', `${c.name} (${c.surface})`));
-      b.setAttribute('aria-pressed', cfg.ct === c.id);
-      b.onclick = () => { cfg.ct = c.id; keepCfg(); setCourt(c); figures(true); stageFor(true); setup(); };
-      return b;
-    }));
-    const q = $('qcourts'), on = q.querySelector('[aria-pressed=true]'); if (on) q.scrollLeft = on.offsetLeft - q.offsetLeft - (q.clientWidth - on.offsetWidth) / 2; // the row can be wider than the screen
-  }
+  $('ct').replaceChildren(...D.courts.map(c => { const b = el('button', 'court'), im = el('img'); im.src = thumb(c); im.alt = ''; b.append(im, el('b', '', c.name), el('span', '', c.surface[0].toUpperCase() + c.surface.slice(1))); b.dataset.v = c.id; b.setAttribute('aria-pressed', cfg.ct === c.id); b.onclick = () => toCourt(c); return b; }));
+  $('ctimg').src = thumb(court); $('ctname').textContent = court.name; $('ctkind').textContent = `${court.surface[0].toUpperCase()}${court.surface.slice(1)} court`;
   chips('lv', Object.entries(LEVELS).map(([k, l]) => [k, l.name]), 'lv'); chips('ln', LN, 'ln'); chips('sp', [['slow', 'Slow'], ['easy', 'Relaxed'], ['real', 'Real time']], 'sp'); chips('as', [['auto', 'Runs to the ball'], ['self', 'I move']], 'as');
   chips('vw', VIEWS, 'vw'); $('vw').parentElement.hidden = !!court.photoOnly; $('tdrow').hidden = $('cvrow').hidden = cfg.vw !== '3d'; chips('cv', CAMS, 'cv'); chips('gq', [['auto', 'Auto'], ['high', 'High'], ['low', 'Light']], 'gq'); chips('rp', [['all', 'Every point'], ['on', 'Highlights'], ['off', 'Off']], 'rp'); chips('td', Object.entries(TIMES).map(([k, t]) => [k, t.name]), 'td');
   outfit(); const v = store.get('pt2-save', null); $('resume').hidden = !v; if (v?.score) $('resume').textContent = `Continue ${v.score.games[0]}-${v.score.games[1]}`;
@@ -630,6 +619,8 @@ const start1 = pr => { audioOn(); cfg.pr = pr; keepCfg(); newMatch(); };
 $('play').addEventListener('click', () => start1(false)); $('prac').addEventListener('click', () => start1(true)); $('go').addEventListener('click', () => start1(false));
 for (const b of $('mode').children) b.addEventListener('click', () => { if (cfg.md === b.dataset.v) return; cfg.md = b.dataset.v; keepCfg(); figures(); setup(); });
 for (const b of $('pairs').children) b.addEventListener('click', () => { pair = +b.dataset.v; setup(); });
+for (const b of document.querySelectorAll('[data-step-court]')) b.addEventListener('click', () => { const L = D.courts; toCourt(L[(L.findIndex(c => c.id === cfg.ct) + +b.dataset.stepCourt + L.length) % L.length]); });
+$('online').addEventListener('click', () => $('net').showModal()); $('net-close').addEventListener('click', () => $('net').close());
 $('home').addEventListener('click', () => go('home')); for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => go(b.dataset.go));
 for (const b of document.querySelectorAll('[data-step]')) b.addEventListener('click', () => step(+b.dataset.w, +b.dataset.step));
 $('orig').addEventListener('click', () => wear({ tee: '', shorts: '' }));
@@ -761,6 +752,7 @@ net.onData = d => {
 };
 
 $('create-room').addEventListener('click', () => {
+  $('net').close();
   audioOn();
   const codeBox = el('div', 'room-code', '…');
   const wait = para('Creating room…');
@@ -772,6 +764,7 @@ $('create-room').addEventListener('click', () => {
 function joinByCode(raw) {
   const code = (raw || '').trim().toUpperCase();
   if (!code) { $('room-inp').focus(); return; }
+  $('net').close();
   audioOn();
   const wait = para(`Connecting to room ${code}…`);
   net.onStatus = msg => { wait.textContent = msg; };
