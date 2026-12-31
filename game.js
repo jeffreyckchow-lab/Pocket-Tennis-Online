@@ -22,6 +22,17 @@ let D = null, base = 0, buf = null;
 const bytes = ([o, n]) => new Uint8Array(buf, base + o, n);
 const arr = (T, [o, n]) => new T(buf, base + o, n / T.BYTES_PER_ELEMENT);
 const url = (r, type) => typeof r === 'string' ? r : URL.createObjectURL(new Blob([bytes(r)], { type }));
+// Zverev and Kyrgios come in a second, small file next to the page, so a data file that is already saved on a device stays good.
+let extra = null;
+const more = async () => { if (!extra) try { const r = await fetch('./players-2.bin'); if (r.ok) extra = await r.arrayBuffer(); } catch {} return extra; }; // without it the game still runs, with the first six
+function join(b, h, from) {
+  if (!extra || h.players.some(p => p.id === 'zverev')) return b;
+  const n = new DataView(extra).getUint32(4, true), x = JSON.parse(new TextDecoder().decode(new Uint8Array(extra, 8, n))), blob = new Uint8Array(extra, 8 + n);
+  const at = b.byteLength - from + 3 & ~3, out = new Uint8Array(from + at + blob.length), mv = r => [r[0] + at, r[1]]; out.set(new Uint8Array(b)); out.set(blob, from + at);
+  for (const p of x.players) { for (const k in p.skins) p.skins[k] = mv(p.skins[k]); for (const k of ['pos', 'nor', 'uv', 'idx', 'si', 'sw']) p.geo[k] = mv(p.geo[k]); h.players.push(p); }
+  for (const k in x.clips) { const c = x.clips[k]; for (const j of ['q', 'root', 'rp', 'head']) c[j] = mv(c[j]); h.clips[k] ||= c; }
+  return out.buffer;
+}
 function parse(b) {
   const v = new DataView(b);
   if (b.byteLength < 100 || String.fromCharCode(...new Uint8Array(b, 0, 4)) !== 'TWP1') throw new Error('That isn\u2019t the tennis data file. Choose the file named tennis-data.bin.');
@@ -29,7 +40,7 @@ function parse(b) {
   try { h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))); } catch { throw new Error('The data file is damaged or incomplete. Copy it to your phone again, then choose it here.'); }
   for (const p of h.players || []) if (p.id === 'sinner') p.height = 191; // the data file has his old height, 188
   if (!(h.v >= 2)) throw Object.assign(new Error('That is the earlier data file. Choose the new tennis-data.bin, which has the corrected player movements.'), { old: true });
-  buf = b; base = 8 + n; D = h; const net = (h.courts.find(c => c.id === '10') || h.courts[0]).net; h.courts.push(...MORE.map(c => ({ net, ...c })));
+  base = 8 + n; buf = join(b, h, base); D = h; const net = (h.courts.find(c => c.id === '10') || h.courts[0]).net; h.courts.push(...MORE.map(c => ({ net, ...c })));
   for (const k in D.clips) {
     const c = D.clips[k]; c.quat = arr(Int16Array, c.q); c.rootp = arr(Float32Array, c.root); c.rpp = arr(Float32Array, c.rp);
     const f = arr(Float32Array, c.head); c.head = Array.from({ length: c.n }, (_, i) => [f[i * 3], f[i * 3 + 1], f[i * 3 + 2]]);
@@ -600,7 +611,7 @@ for (const f of document.querySelectorAll('.fig')) {
 }
 $('resume').addEventListener('click', () => { const s = store.get('pt2-save', null); if (!s) return; audioOn(); cfg = { ...s.cfg, kit: cfg.kit, pr: false }; setup(); newMatch(s.score, undefined, null, s.stats); });
 $('reload').addEventListener('click', () => { $('menu').hidden = true; $('load').hidden = false; $('stage').style.visibility = 'hidden'; document.body.classList.remove('inmenu'); });
-async function open(b, fresh) { parse(b); if (fresh) { for (const k in tex) delete tex[k]; for (const k in mains) delete mains[k]; for (const k in urls) delete urls[k]; for (const k in stills) delete stills[k]; forget(); arena?.dispose(); arena = null; const ok = await keep(b); if (!ok) $('loadtext').textContent = 'This browser won\u2019t keep the file, so you\u2019ll be asked for it again next time.'; } $('stage').style.visibility = ''; setup(); quality(cfg.gq === 'low' ? 0 : 2); menu(); }
+async function open(b, fresh) { await more(); parse(b); if (fresh) { for (const k in tex) delete tex[k]; for (const k in mains) delete mains[k]; for (const k in urls) delete urls[k]; for (const k in stills) delete stills[k]; forget(); arena?.dispose(); arena = null; const ok = await keep(b); if (!ok) $('loadtext').textContent = 'This browser won\u2019t keep the file, so you\u2019ll be asked for it again next time.'; } $('stage').style.visibility = ''; setup(); quality(cfg.gq === 'low' ? 0 : 2); menu(); }
 $('file').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; $('loaderr').textContent = ''; $('filebtn').textContent = 'Loading\u2026'; try { await open(await f.arrayBuffer(), true); } catch (x) { $('loaderr').textContent = x.message || 'The file couldn\u2019t be read. Try again.'; } $('filebtn').textContent = 'Choose data file'; e.target.value = ''; });
 layout(); requestAnimationFrame(loop);
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ live: M && !M.over ? { cfg, score: M.score, stats: M.stats } : null }));
