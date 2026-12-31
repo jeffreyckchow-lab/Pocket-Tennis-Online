@@ -40,7 +40,7 @@ function parse(b) {
   try { h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))); } catch { throw new Error('The data file is damaged or incomplete. Copy it to your phone again, then choose it here.'); }
   for (const p of h.players || []) if (p.id === 'sinner') p.height = 191; // the data file has his old height, 188
   if (!(h.v >= 2)) throw Object.assign(new Error('That is the earlier data file. Choose the new tennis-data.bin, which has the corrected player movements.'), { old: true });
-  base = 8 + n; buf = join(b, h, base); D = h; const net = (h.courts.find(c => c.id === '10') || h.courts[0]).net; h.courts.push(...MORE.map(c => ({ ...c, net })));
+  base = 8 + n; buf = join(b, h, base); D = h; const net = (h.courts.find(c => c.id === '10') || h.courts[0]).net; h.courts.push(...MORE.map(c => ({ net, ...c })));
   for (const k in D.clips) {
     const c = D.clips[k]; c.quat = arr(Int16Array, c.q); c.rootp = arr(Float32Array, c.root); c.rpp = arr(Float32Array, c.rp);
     const f = arr(Float32Array, c.head); c.head = Array.from({ length: c.n }, (_, i) => [f[i * 3], f[i * 3 + 1], f[i * 3 + 2]]);
