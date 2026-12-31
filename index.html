@@ -23,7 +23,7 @@
       <img class="logo" src="icon.svg" alt="" width="48" height="48">
       <div>
         <h1>Pocket Tennis <i>Online</i></h1>
-        <p class="load-sub">1v1 Web Multiplayer &bull; 6 Courts</p>
+        <p class="load-sub">Singles and doubles &bull; Solo or online</p>
       </div>
     </div>
     <p id="loadtext">Load your tennis data file to start. You only need to do this once on each device. The file stays in this browser and isn't sent anywhere.</p>
@@ -44,24 +44,27 @@
   <section class="pg" data-p="home">
     <div class="acts2">
       <div class="hero-title" aria-hidden="true">POCKET TENNIS <i>ONLINE</i></div>
-      <div class="cta-grid">
-        <button type="button" class="cta play-cta" id="play"><b>PLAY NOW</b><span id="sum"></span></button>
-        <div class="room-card">
-          <button type="button" class="room-create" id="create-room">CREATE ROOM</button>
-          <div class="room-join-row">
-            <input type="text" id="room-inp" class="room-home-inp" placeholder="4-LETTER CODE" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Enter 4-letter room code">
-            <button type="button" class="room-join" id="join-room">JOIN ROOM</button>
-          </div>
-        </div>
+      <div class="mode-card">
+        <div class="seg" id="mode" role="group" aria-label="Singles or doubles"><button type="button" data-v="singles">Singles</button><button type="button" data-v="doubles">Doubles</button></div>
+        <button type="button" class="lineup" id="lineup" data-go="players"></button>
       </div>
-      <div class="sub-acts">
-        <button type="button" class="cta prac-cta" id="prac"><b>PRACTICE RALLY</b></button>
-        <button type="button" class="btn resume-cta" id="resume" hidden>Continue</button>
+      <div class="play-row">
+        <button type="button" class="cta play-cta" id="play"><b>PLAY NOW</b><span id="sum"></span></button>
+        <button type="button" class="cta side-cta" id="resume" hidden>Continue</button>
+        <button type="button" class="cta side-cta" id="prac">Practice rally</button>
+      </div>
+      <div class="room-card">
+        <button type="button" class="room-create" id="create-room">CREATE ROOM</button>
+        <div class="room-join-row">
+          <input type="text" id="room-inp" class="room-home-inp" placeholder="4-LETTER CODE" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Enter 4-letter room code">
+          <button type="button" class="room-join" id="join-room">JOIN ROOM</button>
+        </div>
       </div>
       <div class="qcourts" id="qcourts" aria-label="Quick court select"></div>
     </div>
   </section>
   <section class="pg" data-p="players" hidden>
+    <div class="seg" id="pairs" role="group" aria-label="Which team" hidden><button type="button" data-v="0">Your team</button><button type="button" data-v="1">Opponents</button></div>
     <div class="pl"><div class="panel"><small>You</small><h2 data-name="0"></h2><div id="st0"></div></div><div class="pick"><button type="button" class="arr" data-w="0" data-step="-1" aria-label="Previous player for you">&#8249;</button><div class="fig" data-f="0"></div><button type="button" class="arr" data-w="0" data-step="1" aria-label="Next player for you">&#8250;</button></div></div>
     <div class="pl flip"><div class="panel"><small>Opponent</small><h2 data-name="1"></h2><div id="st1"></div></div><div class="pick"><button type="button" class="arr" data-w="1" data-step="-1" aria-label="Previous opponent">&#8249;</button><div class="fig" data-f="1"></div><button type="button" class="arr" data-w="1" data-step="1" aria-label="Next opponent">&#8250;</button></div></div>
   </section>

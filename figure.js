@@ -2,7 +2,7 @@
 // Motion = the player's own recorded clips, plus footwork that matches ground speed, planted feet,
 // momentum lean, eyes on the ball, and a racket arm that reaches the real contact point.
 import * as THREE from 'three';
-import { BLOCK, GROUND } from './sim.js';
+import { BLOCK, GROUND, team } from './sim.js';
 import { Steps, stanceFor, stanceAngle } from './footwork.js';
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
@@ -232,7 +232,7 @@ export class Figure {
     const now = M.seen?.(M.p.indexOf(p)) || p, D = this.D, c = this.info.clips, t = now.t ?? M.t, side = p.side, f = -side, sp = Math.hypot(now.vx, now.vz), lx = now.vx * f * this.mir, lz = now.vz * f, me = M.p.indexOf(p), clay = M.court.surface === 'clay', root = this.root;
     const S = p.swing, isGround = !!(S && !S.serve && GROUND.test(S.clip.key)), serving = p.act === 'serve' && M.serving && M.server === me, waitServe = !serving && !S && M.phase === 'serve' && M.server === me, rem = S && !S.serve ? S.hitT - t : -9;
     // Footwork: a turned run to cover ground, shuffles and small steps (footwork.js) for everything else.
-    const ang = Math.atan2(lx, lz), was = this.kLeg, slide = p.slide > 0, rally_ = M.phase === 'rally', P = p.plan, mineNow = rally_ && M.last !== me;
+    const ang = Math.atan2(lx, lz), was = this.kLeg, slide = p.slide > 0, rally_ = M.phase === 'rally', P = p.plan, mineNow = rally_ && M.owes(me);
     const goal = mineNow && P ? P : rally_ && !mineNow ? p.home : null, far = goal ? Math.hypot(goal.x - now.x, goal.z - now.z) : sp > 2.8 ? 9 : 0;
     // Run when there is ground to cover, shuffle the last metre and a half. Straight back is done side on.
     let run = was === 'run'; if (sp > (run ? 1.9 : 2.3) && far > (run ? 0.9 : 2.1) || sp > 3.7) run = true; else if (sp < 1.7 || far < 0.9) run = false; if (M.phase === 'dead' && sp < 3) run = false;
@@ -276,7 +276,7 @@ export class Figure {
     root.rotation.set((this.lean.z * cy + this.lean.x * sy), face, -(this.lean.x * cy - this.lean.z * sy)); root.updateMatrix(); root.matrixWorld.copy(root.matrix); mi.copy(root.matrix).invert();
     for (let j = 0; j < this.B; j++) this.L[j].fromArray(this.q, j * 4);
     // Split step: load the knees, leave the ground just before the opponent's contact, land wide and low just after it, then push off.
-    this.breath += dt; let hop = 0, sink = 0, hopNow = false; const o = M.p[1 - me], due = M.serving && M.server !== me ? t + M.serving.c.hit / 30 - M.serving.t : o.swing && !o.swing.done && M.last === me ? o.swing.hitT : null, was_ = this.sT ?? 9;
+    this.breath += dt; let hop = 0, sink = 0, hopNow = false; const o = M.rival(me), due = M.serving && M.server !== me ? t + M.serving.c.hit / 30 - M.serving.t : o.swing && !o.swing.done && team(M.last) === team(me) ? o.swing.hitT : null, was_ = this.sT ?? 9;
     if (due !== null && due - t < 0.3 && due - t > 0) this.splitAt = due; else if (p.split > 0.3 && t - this.splitAt > 0.3) this.splitAt = t;
     const live = M.phase === 'rally' || (M.phase === 'serve' && M.server !== me), sT = this.sT = t - this.splitAt, free = !S || (S.done && rem < -0.3), low = (1 - 0.55 * smooth(2.2, 4.5, sp)) * (run ? 0.3 : 1);
     if (live && free && sT > -0.3 && sT < 0.42) {
@@ -284,7 +284,7 @@ export class Figure {
       hopNow = was_ < -0.13 && sT >= -0.13 && !run;
     }
     const wide = live && free ? smooth(-0.13, 0.05, sT) * smooth(0.55, 0.3, sT) : 0;
-    const mine = rally_ && M.last !== me, loading = p.stroke && p.set > 0.12, feetOn = !live || slide || serving || S && !free ? 0 : mine ? (loading ? 0.3 : 1) : M.phase === 'serve' ? 0.6 : 0.8;
+    const mine = rally_ && M.owes(me), loading = p.stroke && p.set > 0.12, feetOn = !live || slide || serving || S && !free ? 0 : mine ? (loading ? 0.3 : 1) : M.phase === 'serve' ? 0.6 : 0.8;
     this.light += clamp(feetOn - this.light, -dt * 7, dt * 5); const lightly = this.light * (1 - lw), sway = Math.sin(this.breath * 5.2);
     if (serving && M.serving.t > 0.15 && M.serving.t < 0.72) sink += Math.sin((M.serving.t - 0.15) / 0.57 * Math.PI) * 0.065; sink += this.sl; if (sp < 0.5 && !S) sink += Math.sin(this.breath * 2.1) * 0.006 + lightly * 0.012 * (1 + Math.sin(this.breath * 10.4));
     this.hop += clamp(hop - this.hop, -dt * 1.9, dt * 1.9); hop = this.hop; this.sink += clamp(sink - this.sink, -dt * 1.6, dt * 1.6); sink = this.sink; // never faster than legs can move the body
