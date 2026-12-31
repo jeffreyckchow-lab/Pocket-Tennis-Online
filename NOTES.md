@@ -252,3 +252,12 @@ Jeffrey, on the wrong guess and the wide rally shots above: "Fix them and merge"
 - Return of serve: with "Runs to the ball" on, the player goes to the serve even while the stick is still held to one side, as online. While the server is swinging, guessing a side is a lean (`lean`, 2.4 m/s), not a sprint. Turning and grip stay normal: the full online help left Legend without a single ace.
 - Rally shots hit on the run spread less sideways (`steady`). Length and net misses are unchanged.
 - Simulated on Legend: aces after guessing 0.6 s early 45% to 6%, at the last moment about 40% to 1%. Rally shots going wide 3.9% to 2.6% when the computer serves, 2.8% to about 1.7% when the person serves. Points won on the computer's serve about the same when waiting (15%), and 7% to 14% when guessing.
+
+## Alexander Zverev and Nick Kyrgios (31 December 2026)
+Jeffrey: "also add player below: A.Zverev, Kygrios". Taken from the Sam mod like the first six: same body model, their own faces, hair, kits (and white Wimbledon kits), rackets and ability numbers.
+- They are in `players-2.bin`, loaded with every start and joined to the main data in memory (`more()` and `join()` in `game.js`). The main file, which phones have already saved, is unchanged. If the small file cannot be loaded, the game runs with the first six.
+- Own strokes: serve, forehand, backhand and backhand slice for both, forehand slice for Kyrgios. Smash, volleys and running come from the mod's shared movements, as for the others.
+- Zverev's forehand: the mod gives contact at frames 28.5 and 28.0. Rounded, that met the ball at 1.91 m or behind him, and he lost about two points in three. Now frames 28 and 29.
+- Heights 198 and 193 cm. Top serves 220 and 231 km/h, from the mod's numbers. A scripted returner on Pro got back 98 to 99% of their serves that landed in, the same as Wawrinka's; 93% against Kyrgios on Legend.
+- How often they slide (`SLIDE.who`) and hit an open forehand (`OPEN`) are estimates, not from the mod.
+- Build scripts: project files, `pocket-tennis-online/new-players/`.
