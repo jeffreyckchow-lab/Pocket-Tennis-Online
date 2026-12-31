@@ -134,7 +134,7 @@ export const RETURN = { x0: 1.4, x1: 5.7, z0: 8.5, z1: 16.4, second: 0.7, lean: 
 // Sliding into a stroke: how long before contact it may start, the sideways speed it needs (m/s), then the chance and length in seconds on each surface.
 export const GROUND = /forehand|backhand/, SLIDE = { lead: 0.24, speed: 3, clay: { chance: 1, time: 0.36 }, hard: { chance: 0.85, time: 0.26 }, grass: { chance: 0.4, time: 0.22 },
   // How readily each player slides away from clay: [forehand, backhand]. Sinner, Alcaraz and Djokovic do it off both legs, Federer rarely.
-  who: { sinner: [0.95, 0.95], djokovic: [0.9, 1], alcaraz: [0.95, 0.9], nadal: [0.55, 0.45], wawrinka: [0.4, 0.25], federer: [0.35, 0.2] } };
+  who: { sinner: [0.95, 0.95], djokovic: [0.9, 1], alcaraz: [0.95, 0.9], nadal: [0.55, 0.45], wawrinka: [0.4, 0.25], federer: [0.35, 0.2], zverev: [0.7, 0.8], kyrgios: [0.6, 0.45] } };
 // The chance of a slide into this ball: v = running speed, late = metres the player will still be short of it at contact.
 export const slideChance = (id, wing, k, v, late) => { const own = (SLIDE.who[id] || [0.6, 0.6])[wing === 'fh' ? 0 : 1], need = clamp((v - 2.8) / 1.4, 0.15, 1) * 0.65 + clamp(late / 0.6, 0, 1) * 0.35; return SLIDE[k].chance * (k === 'clay' ? 0.7 + 0.3 * own : own) * (k === 'clay' ? 0.55 + 0.45 * need : need); };
 export const TURN = { boost: 1.08, fade: 0.42, stop: 0.5, side: 0.38, plant: 0.2, from: 3, brake: 6.8, back: 4.5 };

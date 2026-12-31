@@ -53,7 +53,7 @@ export class Steps {
 // Stance for a ground stroke, from how the player gets to the ball. 1 = open, 0 = neutral, -1 = closed.
 // out = metres still to go towards the hitting side, inn = metres to go forward, speed = metres per second towards the hitting side, r = 0 to 1, fixed for this stroke,
 // need = metres per second it takes to get there in time. With time a backhand steps across; hurried, there is only time to plant the outside foot.
-const OPEN = { federer: 0.45, nadal: 0.7, djokovic: 0.7, alcaraz: 0.72, sinner: 0.72, wawrinka: 0.55 }; // how often a forehand is open when there is a choice
+const OPEN = { federer: 0.45, nadal: 0.7, djokovic: 0.7, alcaraz: 0.72, sinner: 0.72, wawrinka: 0.55, zverev: 0.65, kyrgios: 0.75 }; // how often a forehand is open when there is a choice
 export function stanceFor({ id, wing, hands, out, inn, speed, r, need = 0, slide }) {
   const wide = out > 0.9 || speed > 1.8, step = inn > 0.55;
   if (slide) return wing === 'fh' ? 1 : hands === 1 ? (need > 3.6 || r < 0.35 ? 0.75 : -0.6) : 0.9; // slides go in off the outside leg; a one-hander also slides across

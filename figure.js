@@ -10,7 +10,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { 
 export const UNIT = 18.25; // height of the model in its own units, from the sole of the shoe to the top of the head
 
 // ---- headbands: the game's band covers the whole forehead, so it is cut to a real width above its lower edge
-const BAND = { federer: 0.32, nadal: 0.44 }, LOW = [[-0.55, 17.17], [-0.21, 17.33], [0.17, 17.55], [0.72, 17.69], [1.2, 17.73], [1.7, 17.77]];
+const BAND = { federer: 0.32, nadal: 0.44, zverev: 0.5 }, LOW = [[-0.55, 17.17], [-0.21, 17.33], [0.17, 17.55], [0.72, 17.69], [1.2, 17.73], [1.7, 17.77]];
 function trimBand(width, { P, N, T, S, W, I }) {
   const low = z => { let k = 1; while (k < LOW.length - 1 && z > LOW[k][0]) k++; const [a, b] = [LOW[k - 1], LOW[k]]; return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (z - a[0]) / (b[0] - a[0]))); };
   const band = i => T[i * 2] > 0.812 && T[i * 2 + 1] > 0.5 && T[i * 2 + 1] < 0.7 && P[i * 3 + 1] > 15, over = i => P[i * 3 + 2] < -0.56 ? -1 : P[i * 3 + 1] - low(P[i * 3 + 2]) - width;
@@ -61,7 +61,7 @@ export function bodyMesh(info, arr) {
   };
   for (let i = 0; i < tri.length; i += 3) { const [a, b, c] = [tri[i], tri[i + 1], tri[i + 2]], x = mid(a, b), y = mid(b, c), z = mid(c, a); I.push(a, x, z, x, b, y, z, y, c, x, y, z); }
   // Headbands sit just outside the hair. Caps already do.
-  if (info.id === 'federer' || info.id === 'nadal') for (let i = 0; i < P.length / 3; i++) if (T[i * 2] > 0.812 && T[i * 2 + 1] > 0.5 && T[i * 2 + 1] < 0.7 && P[i * 3 + 1] > 15) for (let n = 0; n < 3; n++) P[i * 3 + n] += N[i * 3 + n] * 0.045;
+  if (BAND[info.id]) for (let i = 0; i < P.length / 3; i++) if (T[i * 2] > 0.812 && T[i * 2 + 1] > 0.5 && T[i * 2 + 1] < 0.7 && P[i * 3 + 1] > 15) for (let n = 0; n < 3; n++) P[i * 3 + n] += N[i * 3 + n] * 0.045;
   if (BAND[info.id]) trimBand(BAND[info.id], { P, N, T, S, W, I });
   const geo = new THREE.BufferGeometry(), A = (n, a, s, norm) => geo.setAttribute(n, new THREE.BufferAttribute(a, s, norm));
   A('position', new Float32Array(P), 3); A('normal', new Float32Array(N), 3); A('uv', new Float32Array(T), 2); A('skinIndex', new Uint8Array(S), 4); A('skinWeight', new Float32Array(W.map(w => w / 255)), 4); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1));
