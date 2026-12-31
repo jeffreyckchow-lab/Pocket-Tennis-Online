@@ -291,7 +291,12 @@ export class Figure {
     if (serving && M.serving.t > 0.15 && M.serving.t < 0.72) sink += Math.sin((M.serving.t - 0.15) / 0.57 * Math.PI) * 0.065; sink += this.sl; if (sp < 0.5 && !S) sink += Math.sin(this.breath * 2.1) * 0.006 + lightly * 0.012 * (1 + Math.sin(this.breath * 10.4));
     this.hop += clamp(hop - this.hop, -dt * 1.9, dt * 1.9); hop = this.hop; this.sink += clamp(sink - this.sink, -dt * 1.6, dt * 1.6); sink = this.sink; // never faster than legs can move the body
     // Contact: move the hips, then the arm, so the strings meet the real ball.
-    let w = 0; this.fk(); const off = ve.set(0, 0, 0).clone();
+    let w = 0; this.fk();
+    // One turn, not two: the run already turns the hips, and the recorded swing turns them again. The larger of the two counts, so the hips never go round past the run and the legs stride where the body goes.
+    const head_ = (a, b) => { const l = this.P[a], r = this.P[b]; return Math.atan2(r.z - l.z, l.x - r.x); }, both = (c, y) => { const g = Math.sign(y) || 1, a = Math.max(0, c * g), b = Math.abs(y); return g * Math.max(0, (a + b - Math.sqrt((a - b) ** 2 + 0.02)) / 2); };
+    this.pk = clamp((this.pk || 0) + (S && !S.serve || run && rally_ ? dt * 8 : -dt * 6), 0, 1);
+    if (this.pk > 0 && Math.abs(yaw) > 0.01) { const a = -both(head_(this.J.L.leg[0], this.J.R.leg[0]), yaw) * this.pk; if (Math.abs(a) > 0.002) { this.spinG(0, new Q().setFromAxisAngle(UP, a)); this.spinG(this.J.sp[0], new Q().setFromAxisAngle(UP, -a)); } }
+    const off = ve.set(0, 0, 0).clone();
     if (S && S.at && !S.serve) {
       const wide_ = S.at.y < S.clip.oy ? clamp((S.clip.oy - S.at.y) / 0.5, 0, 1) * 0.16 : 0; w = rem > 0 ? smooth(0.3 + wide_, 0, rem) : smooth(0.26 + wide_, 0, -rem); // the lower the ball, the earlier the trunk starts down and the later it comes up
       off.set(S.at.x - (S.hx ?? now.x) - S.clip.ox, S.at.y - S.clip.oy, S.at.z - (S.hz ?? now.z) - S.clip.oz); if (off.length() > 1.2) off.setLength(1.2);
@@ -336,7 +341,10 @@ export class Figure {
     if (st && K > 0 && Math.abs(st.turn) > 0.05) { const a = -st.turn * 0.4 * K * (rem > 0 ? smooth(0.34, 0.05, rem) : 1); this.spinG(0, new Q().setFromAxisAngle(UP, a)); this.spinG(this.J.sp[0], new Q().setFromAxisAngle(UP, -a)); } // hips follow the feet part of the way, the chest and the swing do not
     const lift = (hop * m + jump * w);
     // Chest and head.
-    this.tk = (this.tk ?? 0.55) + clamp((S ? 0.92 : M.phase === 'dead' ? 0.2 : 0.5) - (this.tk ?? 0.55), -dt * 2.5, dt * 2.5); const tw = -yaw * this.tk; if (Math.abs(tw) > 0.01) for (const j of this.J.sp) this.spinG(j, new Q().setFromAxisAngle(UP, clamp(tw, -1.5, 1.5) / 3));
+    this.tk = (this.tk ?? 0.55) + clamp((S ? 0.92 : M.phase === 'dead' ? 0.2 : 0.5) - (this.tk ?? 0.55), -dt * 2.5, dt * 2.5); 
+    // Unit turn: running to the hitting side, the shoulders go round with the hips and a little further, as soon as the stroke is known.
+    const wing = S && !S.serve ? S.w : mineNow && P && !P.kind && this.preW > 0 ? P.c?.w || (/fore/.test(P.c?.key) ? 'fh' : 'bh') : null, with_ = wing && yaw * (wing === 'fh' ? -1 : 1) > 0.05 ? S ? (rem > 0 ? smooth(0.12, 0.4, rem) : 0) : 1 : 0; this.ut = (this.ut || 0) + clamp(with_ - (this.ut || 0), -dt * 5, dt * 5);
+    const cs = this.ut > 0 ? head_(this.J.L.arm[0], this.J.R.arm[0]) : 0, tw = -yaw * this.tk * (1 - this.ut) + this.ut * (Math.sign(yaw) * 0.16 * Math.min(1, Math.abs(yaw)) * (S ? smooth(0.3, 0.7, rem) : 1) - both(cs, yaw)); if (Math.abs(tw) > 0.01) for (const j of this.J.sp) this.spinG(j, new Q().setFromAxisAngle(UP, clamp(tw, -1.5, 1.5) / 3));
     // The trunk tilts towards a low ball in one smooth move, planned from where the ball will be met.
     this.tip0 = w > 0.001 ? new V().fromArray(D.racketCentre).applyQuaternion(this.G[this.R]).add(this.P[this.R]) : null;
     if (w > 0.001 && S && S.at && !S.half && off.y < 0) { const u = va.set(S.clip.ox * f * this.mir, 0, S.clip.oz * f).applyAxisAngle(UP, -yaw), l = Math.hypot(u.x, u.z); if (l > 0.1) { const a = Math.min(0.42, -off.y * this.s * 0.6) * w, q = new Q().setFromAxisAngle(vb.set(u.z / l, 0, -u.x / l), a / 3); for (const j of this.J.sp) this.spinG(j, q.clone()); } }
