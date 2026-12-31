@@ -61,11 +61,13 @@ export class Steps {
 // out = metres still to go towards the hitting side, inn = metres to go forward, speed = metres per second towards the hitting side, r = 0 to 1, fixed for this stroke,
 // need = metres per second it takes to get there in time. With time a backhand steps across; hurried, there is only time to plant the outside foot.
 const OPEN = { federer: 0.45, nadal: 0.7, djokovic: 0.7, alcaraz: 0.72, sinner: 0.72, wawrinka: 0.55, zverev: 0.65, kyrgios: 0.75 }; // how often a forehand is open when there is a choice
+// A one-hander steps across whenever there is a choice; open is the rarest of the three stances, for balls that leave no time. [normally, late]: how often the backhand is open.
+const OPEN1 = { federer: [0.03, 0.15], wawrinka: [0.08, 0.3] };
 export function stanceFor({ id, wing, hands, out, inn, speed, r, need = 0, slide }) {
-  const wide = out > 0.9 || speed > 1.8, step = inn > 0.55;
-  if (slide) return wing === 'fh' ? 1 : hands === 1 ? (need > 3.6 || r < 0.35 ? 0.75 : -0.6) : 0.9; // slides go in off the outside leg; a one-hander also slides across
+  const wide = out > 0.9 || speed > 1.8, step = inn > 0.55, open1 = r > 1 - (OPEN1[id] || OPEN1.wawrinka)[need > 3.6 ? 1 : 0];
+  if (slide) return wing === 'fh' ? 1 : hands === 1 ? (open1 ? 0.75 : -0.6) : 0.9; // slides go in off the outside leg; a one-hander slides across
   if (wing === 'fh') return wide ? 0.95 : step ? (r < 0.75 ? 0.05 : 0.5) : r < (OPEN[id] ?? 0.6) ? 0.8 : r < 0.92 ? 0.25 : -0.2;
-  if (hands === 1) return wide ? (r < (need > 3.6 ? 0.5 : 0.88) ? -0.7 : 0.5) : step ? -0.15 : r < 0.12 ? 0.5 : -0.3; // a one-handed backhand steps across
+  if (hands === 1) return open1 && !(step && !wide) ? 0.5 : wide ? -1.2 : step ? -0.15 : -0.4; // a one-handed backhand steps across
   return wide ? (r < (need > 3.6 ? 0.85 : 0.6) ? 0.8 : -0.65) : step ? -0.05 : r < 0.35 ? 0.6 : 0;
 }
 // The angle of the line between the feet for that stance: 0 = level with the net, 90 degrees = pointing at it.
