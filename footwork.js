@@ -39,14 +39,15 @@ export class Steps {
       }
       // Light feet: while waiting, one foot now and then lifts and settles a few centimetres away.
       this.idle += dt; if (!pick && !moving && o.light > 0.2 && !this.L.sw && !this.R.sw && !o.stance && this.idle > mix(0.7, 0.3, o.light)) { this.last = this.last === 'L' ? 'R' : 'L'; pick = this[this.last]; pick.nx = (Math.random() - 0.5) * 0.09; pick.nz = (Math.random() - 0.5) * 0.09; }
-      if (pick) { this.idle = 0; this.go(pick, moving ? T : 0.19, moving ? lift : 0.035); }
+      if (pick) { this.idle = 0; this.go(pick, moving ? (o.stance && o.left > 0.2 && o.left < 0.5 ? clamp(o.left - 0.08, T, 0.3) : T) : 0.19, moving ? lift : 0.035); }
     }
     let down = 0;
     for (const [k, f, g] of pair) {
       if (o.skid) { const q = o.stance[k], u = 1 - Math.exp(-dt * 11); f.x += (q.x - f.x) * u + o.vx * dt * (1 - u); f.z += (q.z - f.z) * u + o.vz * dt * (1 - u); f.h += (0 - f.h) * u; f.sw = false; f.set = true; f.pitch *= 1 - u; continue; }
       if (!f.sw) { f.h = 0; f.pitch = Math.max(0, f.pitch - dt * 3.5); continue; }
       f.t += dt; const u = clamp(f.t / f.T, 0, 1), left = Math.max(0, f.T - f.t); let tx, tz;
-      if (f.fix) { tx = f.tx; tz = f.tz; } else { const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2 * (1 - 0.7 * go); tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
+      if (f.fix || o.stance && !o.skid && o.left > 0 && o.left - left < 0.32) { tx = f.tx; tz = f.tz; } else { // the last steps before a stroke already go to where that foot will stand
+        const [rx, rz] = rest(g, left), a = this.hop || !moving ? 0 : s / 2 * (1 - 0.7 * go); tx = rx + dx * a + (moving ? 0 : f.nx || 0); tz = rz + dz * a + (moving ? 0 : f.nz || 0); }
       if (!walk) { const bx = o.x + o.vx * left, bz = o.z + o.vz * left, d = Math.hypot(tx - bx, tz - bz), max = f.fix ? (o.wide ? 0.72 : 0.6 + 0.04 * Math.min(4, sp)) : REACH; if (d > max) { tx = bx + (tx - bx) * max / d; tz = bz + (tz - bz) * max / d; } }
       const e = ease(u); f.x = mix(f.fx, tx, e); f.z = mix(f.fz, tz, e); f.h = f.fh * (1 - e) + Math.sin(Math.PI * Math.pow(u, 0.85)) * f.lift; f.pitch = Math.sin(Math.PI * Math.min(1, u * 1.25)) * clamp(0.15 + Math.hypot(tx - f.fx, tz - f.fz) * 0.6, 0.15, 0.6);
       if (u >= 1) { f.sw = false; f.h = 0; f.fh = 0; down++; f.nx = f.nz = 0; o.land?.(f); }
